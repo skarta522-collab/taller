@@ -173,7 +173,7 @@ def main():
         avisos.append(f"No cuento {antes - len(videos)} reels: publicados antes del {DESDE} o con publicidad pagada (solo mido orgánicos).")
     exps = experimentos_hechos()
     for v in videos:
-        v["experimento"] = exps.get(_clave_texto(v.get("texto", "")))
+        v["experimento"] = exps.get(_clave_texto(v.get("texto", ""))); v["voz"] = _VOZ.get(_clave_texto(v.get("texto", "")), "?")
     notas = cargar_notas_juez()
     for v in videos:
         v["gancho"] = tipo_gancho(v["texto"].split("\n")[0]); v["juego"] = juego(v["texto"])
@@ -247,8 +247,10 @@ def experimentos_hechos():
         try: C = json.load(open(f, encoding="utf-8"))
         except Exception: continue  # noqa: BLE001
         k = _clave_texto(C.get("publicacion", ""))
-        if k: out[k] = C.get("experimento") or "normal"
+        if k: out[k] = C.get("experimento") or "normal"; _VOZ[k] = C.get("voz", "dalia")
     return out
+
+_VOZ = {}  # narrador de cada reel (lo llena experimentos_hechos)
 
 
 def puntaje(v):
@@ -307,8 +309,15 @@ def aprender(con, t):
             veredicto = "funcionó mejor, repetirlo" if r >= 1.2 else "no funcionó, dejarlo" if r < 0.6 and len(x) >= 2 else "igual que lo normal, seguir probando"
             (buenos if r >= 1.2 else malos if r < 0.6 and len(x) >= 2 else []).append(k)
             L.append(f"- {k}: {len(x)} reels, {r:.1f} veces lo normal → {veredicto}.")
+    # 17-dic: prueba de narradores (Dalia de México contra voces de Colombia)
+    voces = {}
+    for v in con:
+        if v.get("voz") not in (None, "?"): voces.setdefault(v["voz"], []).append(puntaje(v))
+    if len(voces) > 1:
+        L += ["", "Narradores (mediana del puntaje por reel):"] + [f"- {k}: {len(x)} reels, {statistics.median(x):.0f}" for k, x in
+                                                                 sorted(voces.items(), key=lambda kv: -statistics.median(kv[1]))]
     open(ruta, "w", encoding="utf-8").write("\n".join(L) + "\n")
-    json.dump({"juegos": [k for _, k, _ in jue[:3]], "ganchos": [k for _, k, _ in gan[:2]],
+    json.dump({"voces": {k: round(statistics.median(x)) for k, x in voces.items()},"juegos": [k for _, k, _ in jue[:3]], "ganchos": [k for _, k, _ in gan[:2]],
                "experimentos_buenos": buenos, "experimentos_malos": malos},
               open(os.path.join(DATOS, "lo_que_funciona.json"), "w"), ensure_ascii=False)
 

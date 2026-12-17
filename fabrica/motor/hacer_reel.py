@@ -10,7 +10,9 @@ MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inic
     "suspenso": ["suspenso.mp3", 20.32, 0.638],
 }
 VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suena robótica": menos cambio de tono (antes -10%, -10Hz)
-         "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"]}
+         "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"],
+         # 17-dic: narradores colombianos para probar cuál funciona mejor (el medidor compara por narrador)
+         "salome": ["es-CO-SalomeNeural", "-4%", "+0Hz"], "gonzalo": ["es-CO-GonzaloNeural", "-4%", "-2Hz"]}
 CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                   "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
 
@@ -173,7 +175,7 @@ def main():
          # 17-dic: encuadre variado (completo/acercado) y 1 de cada 3 reels con el sonido del tráiler de fondo en vez de música
          "encuadre": C.get("encuadre", "mixto"),
          "sonido": C.get("sonido") or os.environ.get("FORZAR_SONIDO") or ("trailer" if sum(map(ord, k)) % 3 == 0 else "musica")}
-    print("Encuadre:", S["encuadre"], "| Fondo:", S["sonido"])
+    print("Encuadre:", S["encuadre"], "| Fondo:", S["sonido"], "| Narrador:", C.get("voz", "dalia"))
     json.dump(S, open(f"s_{k}.json", "w"), ensure_ascii=False)
     salida = os.path.join(RAIZ, "salida", f"{k}.mp4")
     run(["python3", os.path.join(RAIZ, "motor", "render.py"), f"s_{k}.json", salida])

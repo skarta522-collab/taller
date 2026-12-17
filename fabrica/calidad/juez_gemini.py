@@ -96,6 +96,7 @@ def juzgar(video, extra=""):
         except Exception: pass  # noqa: BLE001
 
 def main():
+    global CLAVE, MODELO
     ap = argparse.ArgumentParser()
     ap.add_argument("video"); ap.add_argument("--reel"); ap.add_argument("--salida")
     a = ap.parse_args()
@@ -105,8 +106,19 @@ def main():
     extra = ""
     if a.reel and os.path.exists(a.reel):
         R = json.load(open(a.reel)); extra = f"\nContexto: serie «{R.get('serie','')}», título «{R.get('titulo','')}»."
+    # 17-dic: el juez (sube video, gasta más cupo) usa primero la llave 2 y, si falla, la 1; así no le quita cupo al guionista
+    llaves = [k for k in (os.environ.get("GEMINI_API_KEY_2", "").strip(), CLAVE) if k]
+    for i, k in enumerate(llaves[:-1]):
+        CLAVE, MODELO = k, os.environ.get("GEMINI_MODELO", "")
+        try:
+            J = juzgar(a.video, extra); break
+        except Exception as e:  # noqa: BLE001
+            print("Juez: la llave 2 de Gemini no respondió (", type(e).__name__, "): pruebo la llave 1")
+    else:
+        J = None
+    CLAVE, MODELO = (CLAVE, MODELO) if J else (llaves[-1], os.environ.get("GEMINI_MODELO", ""))
     try:
-        J = juzgar(a.video, extra)
+        J = J or juzgar(a.video, extra)
     except Exception as e:  # noqa: BLE001  (sin clave válida, sin cupo gratis, etc.: el reel sigue igual)
         extra_err = ""
         if hasattr(e, "read"):

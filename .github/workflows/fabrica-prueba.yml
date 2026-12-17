@@ -18,6 +18,10 @@ on:
         description: "Fondo: vacío (lo decide la fábrica), musica o trailer"
         required: false
         default: ""
+      voz:
+        description: "Narrador: vacío (lo decide la fábrica), dalia, salome o gonzalo"
+        required: false
+        default: ""
       sin_gemini:
         description: "Rehacer un guion ya escrito (sirve aunque Gemini esté sin cupo)"
         type: choice
@@ -72,6 +76,7 @@ jobs:
           REELS_POR_DIA: "1"
           FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
           FORZAR_SONIDO: ${{ inputs.sonido }}
+          FORZAR_VOZ: ${{ inputs.voz }}
           TRABAJO: ${{ inputs.trabajo }}
         run: |
           # con un gancho a probar, Gemini escribe uno nuevo (no se usan los guiones guardados; nada de esto se sube a la fábrica)

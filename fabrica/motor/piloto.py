@@ -81,26 +81,44 @@ Devuelve SOLO JSON con estas claves:
  "tarjetas": lista de 3 a 5 objetos {"texto": máx 5 palabras, "desde": UNA palabra exacta del guion donde aparece, "hasta": UNA palabra exacta del guion, posterior, donde desaparece},
  "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + crédito del tráiler + 4 hashtags sin nombrar Game Pass ni Xbox)."""
 
+class LlaveMala(Exception):
+    """La llave no sirve para el plan gratis (permiso negado o llave inválida): no se insiste con ella en esta corrida."""
+
+_LLAVES_MALAS, _TURNO, _MODELOS_POR = set(), [0], {}
+
 def gemini(prompt):
-    # 17-dic: si la primera llave falla o se queda sin cupo, se prueba con la segunda (secreto GEMINI_API_KEY_2, si existe)
-    try:
-        r = _gemini(prompt, os.environ.get("GEMINI_API_KEY"))
-        if r is not None or not os.environ.get("GEMINI_API_KEY_2"): return r
-    except Exception as e:  # noqa: BLE001
-        if not os.environ.get("GEMINI_API_KEY_2"): raise
-        print("Llave 1 de Gemini falló (", type(e).__name__, "): pruebo con la llave 2")
-    _MODELOS.clear()
-    return _gemini(prompt, os.environ["GEMINI_API_KEY_2"])
+    """17-dic: dos llaves gratis (GEMINI_API_KEY y GEMINI_API_KEY_2) se turnan una llamada cada una, así rinde el doble.
+    Si una falla, se queda sin cupo o no responde, sigue la otra. Una llave que Google rechaza se deja de usar en la corrida."""
+    llaves = [(n, k) for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip()))
+              if k and k not in _LLAVES_MALAS]
+    if not llaves: return None
+    i = _TURNO[0] % len(llaves); _TURNO[0] += 1
+    error = None
+    for n, k in llaves[i:] + llaves[:i]:
+        try:
+            r = _gemini(prompt, k)
+            if r is not None: return r
+            print("Llave", n, "de Gemini no dio respuesta; pruebo la otra si hay")
+        except LlaveMala as e:
+            _LLAVES_MALAS.add(k); error = e; print("Llave", n, "de Gemini no sirve en el plan gratis, la dejo esta corrida:", str(e)[:160])
+        except Exception as e:  # noqa: BLE001
+            error = e; print("Llave", n, "de Gemini falló (", type(e).__name__, str(e)[:100], "): pruebo la otra si hay")
+    if error: raise error
+    return None
 
 def _gemini(prompt, clave):
     if not clave: return None
-    if not _MODELOS:  # el nombre del modelo cambia con el tiempo: se elige el Flash más nuevo disponible
+    _MODELOS = _MODELOS_POR.setdefault(clave, [])  # cada llave lleva su propia lista (el cupo es por llave)
+    if not _MODELOS:  # el nombre del modelo cambia con el tiempo: se elige el Flash más nuevo disponible para ESTA llave
         try:
-            sys.path.insert(0, os.path.join(RAIZ, "calidad")); from juez_gemini import elegir_modelo
-            _MODELOS.extend([os.environ["GEMINI_MODELO"]] if os.environ.get("GEMINI_MODELO") else elegir_modelo())
+            sys.path.insert(0, os.path.join(RAIZ, "calidad")); import juez_gemini as jg
+            antes, jg.CLAVE = jg.CLAVE, clave
+            try: _MODELOS.extend([os.environ["GEMINI_MODELO"]] if os.environ.get("GEMINI_MODELO") else jg.elegir_modelo())
+            finally: jg.CLAVE = antes
         except Exception as e:  # noqa: BLE001
-            print("No pude listar modelos:", str(e)[:120]); _MODELOS.append("gemini-flash-latest")
-        _MODELOS.append("gemini-flash-lite-latest")  # respaldo con cupo diario más grande
+            print("No pude listar modelos:", str(e)[:120])
+        for m in ("gemini-flash-latest", "gemini-flash-lite-latest"):  # respaldos conocidos (el lite tiene más cupo diario)
+            if m not in _MODELOS: _MODELOS.append(m)
     cuerpo = {"contents": [{"parts": [{"text": prompt}]}],
               "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}}
     error = None
@@ -119,6 +137,11 @@ def _gemini(prompt, clave):
             except urllib.error.HTTPError as e:
                 error = e
                 if e.code == 404: print("Modelo no disponible:", modelo); break  # nombre viejo: probar el siguiente
+                if e.code in (400, 401, 403):
+                    detalle = e.read().decode(errors="ignore")[:600]
+                    if any(x in detalle for x in ("API_KEY_INVALID", "PERMISSION_DENIED", "free tier is not available", "API key not valid")):
+                        raise LlaveMala(re.sub(r"\s+", " ", detalle)[:300])
+                    if e.code == 400: print("Modelo rechazó la petición:", modelo, detalle[:120]); break
                 if e.code == 429:
                     detalle = e.read().decode(errors="ignore")[:2000]
                     if "PerDay" in detalle or "per day" in detalle.lower():  # cupo del día agotado: no sirve esperar
@@ -229,7 +252,7 @@ def imagenes_wiki(wiki, titulo, palabras, maximo=4):
     api = f"https://{wiki}/api.php?format=json&"
     nombres = _web(api + "action=parse&prop=images&page=" + urllib.parse.quote(titulo)).get("parse", {}).get("images", [])
     malos = re.compile(r"icon|logo|badge|flag|button|placeholder|rarity|star|signature|avatar|banner|wordmark|\.(svg|gif|webm|ogg|ogv|mp3)$", re.I)
-    nombres = [n for n in nombres if not malos.search(n)]
+    nombres = [n for n in nombres if not malos.search(n) and re.search(r"\.(png|jpe?g|webp)$", n, re.I)]  # solo fotos (no videos)
     claves = [w.lower() for p in palabras for w in re.findall(r"[A-Za-z0-9]{3,}", p or "")]
     lugar = re.compile(r"map|location|loc\b|ubicaci|where|spawn|chest|barn|hidden|secret", re.I)
     def puntos(n):
@@ -247,13 +270,39 @@ def imagenes_wiki(wiki, titulo, palabras, maximo=4):
     return [por[n.replace(" ", "_")] for n in elegidas if n.replace(" ", "_") in por][:maximo]
 
 def guia_steam(appid, buscar, palabras):
-    """Guía de jugadores en Steam que hable del truco: devuelve (título, autor) o None."""
+    """Guía de jugadores en Steam que hable del truco: devuelve (título, autor, dirección) o None."""
     import urllib.parse, html as H
     if not appid: return None
     pg = _web(f"https://steamcommunity.com/app/{appid}/guides/?browsefilter=toprated&searchText=" + urllib.parse.quote(buscar), js=False)
-    for t, a in re.findall(r'workshopItemTitle[^>]*>([^<]+)<.*?workshopItemAuthorName[^>]*>(?:by&nbsp;|por&nbsp;)?([^<]+)<', pg, re.S):
-        if any(p.lower() in H.unescape(t).lower() for p in palabras): return H.unescape(t).strip(), H.unescape(a).strip()
+    for bloque in pg.split("sharedfiles/filedetails/?id=")[1:]:
+        m = re.match(r"(\d+).*?workshopItemTitle[^>]*>([^<]+)<.*?workshopItemAuthorName[^>]*>(?:by&nbsp;|por&nbsp;)?([^<]+)<", bloque, re.S)
+        if m and any(p.lower() in H.unescape(m.group(2)).lower() for p in palabras):
+            return H.unescape(m.group(2)).strip(), H.unescape(m.group(3)).strip(), "https://steamcommunity.com/sharedfiles/filedetails/?id=" + m.group(1)
     return None
+
+def imagenes_foros(gs, juego, buscar, palabras, maximo=4):
+    """17-dic (pedido del dueño: "en foros se encuentran fotos y ubicaciones"): capturas de jugadores del mismo truco.
+    1) la guía de Steam que ya confirmó el truco; 2) publicaciones con foto en Reddit. Lista vacía si no hay."""
+    import urllib.parse
+    fotos = []
+    if gs and len(gs) > 2:
+        try:
+            pg = _web(gs[2], js=False)
+            fotos += [u.replace("&amp;", "&") for u in re.findall(r'(https://(?:steamuserimages-a\.akamaihd\.net|images\.steamusercontent\.com)/ugc/[^"\'\s<>]+)', pg)]
+        except Exception as e: print("Guía de Steam sin fotos:", str(e)[:80])  # noqa: BLE001
+    try:
+        q = urllib.parse.quote(f"{juego} {buscar}")
+        r = _web(f"https://www.reddit.com/search.json?q={q}&type=link&sort=top&limit=25")
+        claves = [w.lower() for p in palabras for w in re.findall(r"[A-Za-z0-9]{4,}", p or "")]
+        for c in r.get("data", {}).get("children", []):
+            d = c.get("data", {}); u = d.get("url_overridden_by_dest") or d.get("url") or ""
+            if d.get("over_18") or not re.match(r"https://i\.redd\.it/\w+\.(?:png|jpe?g)$", u): continue
+            if any(k in (d.get("title", "") + " " + d.get("subreddit", "")).lower() for k in claves): fotos.append(u)
+    except Exception as e: print("Reddit no respondió:", str(e)[:80])  # noqa: BLE001
+    vistas = []
+    for u in fotos:
+        if u not in vistas: vistas.append(u)
+    return vistas[:maximo]
 
 def nuevo_truco(temas, hechos):
     """Agrega a la cola UN tema de truco confirmado (juegos grandes primero, rotando). Devuelve el tema o None."""
@@ -275,16 +324,21 @@ def nuevo_truco(temas, hechos):
             try: w = wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Wiki no respondió:", str(e)[:100]); w = None  # noqa: BLE001
             if not w: print("No confirmado en la wiki:", g, "-", c.get("truco")); continue
-            try: imgs = imagenes_wiki(p.get("wiki", ""), w[0], c.get("palabras", []) + [c.get("buscar", "")])
-            except Exception as e: print("Imágenes de la wiki no respondieron:", str(e)[:100]); imgs = []  # noqa: BLE001
-            if len(imgs) < 2:  # 17-dic: sin imágenes del truco no se hace (solo tráiler no muestra el truco); se elige otro
-                print("Sin imágenes del truco en la wiki (", len(imgs), "): lo salto y busco otro:", c.get("truco")); continue
             try: gs = guia_steam(appid, c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Guías de Steam no respondieron:", str(e)[:100]); gs = None  # noqa: BLE001
+            # 17-dic: el truco tiene que VERSE: fotos de la wiki y de los foros (guía de Steam, Reddit); sin fotos se elige otro truco
+            try: imgs = imagenes_wiki(p.get("wiki", ""), w[0], c.get("palabras", []) + [c.get("buscar", "")])
+            except Exception as e: print("Imágenes de la wiki no respondieron:", str(e)[:100]); imgs = []  # noqa: BLE001
+            if len(imgs) < 4: imgs += [u for u in imagenes_foros(gs, g, c.get("buscar", ""), c.get("palabras", [])) if u not in imgs]
+            imgs = imgs[:4]
+            if len(imgs) < 2:
+                print("Sin imágenes del truco en wiki ni foros (", len(imgs), "): lo salto y busco otro:", c.get("truco")); continue
+            print("Imágenes del truco:", len(imgs))
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
             if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
             fuentes = [f"Wiki de jugadores {p['wiki']} ({w[0]})"] + ([f"Guía de Steam \"{gs[0]}\" de {gs[1]}"] if gs else [])
             credito = (gs[1] + " (guía de Steam) y " if gs else "") + "la wiki de jugadores de " + g
+            if any("redd.it" in u for u in imgs): fuentes.append("Fotos de jugadores en Reddit"); credito += " (fotos de jugadores en Reddit)"
             t = {"clave": "truco_" + slug(g, 22) + "_" + slug(c.get("truco", "x"), 18), "juego": g, "tipo": "truco",
                  "tema": c.get("truco", ""), "guarda": r.get("guarda") or "este truco",
                  "notas": f"{r['pasos']} Resultado: {r.get('resultado', '')} Plataformas: {r.get('plataformas', '')}"
@@ -360,7 +414,7 @@ def guion_desde_tema(pagina="nivelpro"):
         else:
             print("Gemini no cumplió las reglas para", t["clave"]); continue
         C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
-             "video": t["video"], "credito": t.get("credito", ""), "voz": "dalia", "musica": t.get("musica", "aventura"),
+             "video": t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"]), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
              "publicacion": g.get("publicacion", ""), "hecho_por": "gemini",
              "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco")}
@@ -377,6 +431,12 @@ def guion_desde_tema(pagina="nivelpro"):
         json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
         return f
     return None
+
+def elegir_voz(clave):
+    """17-dic (pedido del dueño): probar narradores. Mitad Dalia (la de siempre), y el resto voces colombianas
+    (Salomé y Gonzalo). El medidor compara las vistas por narrador. FORZAR_VOZ sirve para reels de prueba."""
+    if os.environ.get("FORZAR_VOZ"): return os.environ["FORZAR_VOZ"]
+    return ["dalia", "salome", "dalia", "gonzalo"][sum(map(ord, clave)) % 4]
 
 def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")

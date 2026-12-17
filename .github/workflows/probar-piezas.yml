@@ -12,41 +12,27 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
-      - name: Llave 2 de Gemini
+      - name: Dos llaves de Gemini (se turnan y se cubren)
         env:
-          GEMINI_API_KEY: llave-invalida-a-proposito
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
         run: |
-          [ -n "$GEMINI_API_KEY_2" ] || { echo "Falta el secreto GEMINI_API_KEY_2."; exit 1; }
           cd fabrica/motor && python3 -c '
-          import os, json, urllib.request, urllib.error
-          # 1) la llave 2 sola: qué dice Google (sin mostrar la llave)
-          try:
-              with urllib.request.urlopen("https://generativelanguage.googleapis.com/v1beta/models?pageSize=5&key=" + os.environ["GEMINI_API_KEY_2"], timeout=30) as r:
-                  print("Llave 2: Google la acepta. Modelos:", [m["name"] for m in json.load(r).get("models", [])][:3])
-          except urllib.error.HTTPError as e:
-              print("Llave 2: Google respondió", e.code, e.read().decode()[:700].replace(os.environ["GEMINI_API_KEY_2"], "***"))
-          for mod in ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]:
-              req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s" % (mod, os.environ["GEMINI_API_KEY_2"]),
-                    json.dumps({"contents": [{"parts": [{"text": "di hola"}]}]}).encode(), {"Content-Type": "application/json"})
-              try:
-                  with urllib.request.urlopen(req, timeout=60) as r: print("Llave 2 +", mod, ": responde OK")
-              except urllib.error.HTTPError as e:
-                  print("Llave 2 +", mod, ":", e.code, e.read().decode()[:600].replace(os.environ["GEMINI_API_KEY_2"], "***"))
-          # 2) el cambio automático de llave en la fábrica
-          from piloto import gemini
-          try: r = gemini("Devuelve SOLO este JSON: {\"ok\": true}")
-          except Exception as e: r = None; print("Falló:", type(e).__name__, str(e)[:200])
-          print("Respuesta:", r)
-          print("OK: con la llave 1 mala, la fábrica siguió con la llave 2." if r and r.get("ok") is True else "NO: la llave 2 no respondió")'
+          import piloto
+          for i in range(3):
+              r = piloto.gemini("Devuelve SOLO este JSON: {\"ok\": true}")
+              print("Pregunta", i + 1, "->", r)
+          print("Llaves descartadas en esta corrida:", len(piloto._LLAVES_MALAS))'
       - name: Imagenes del truco en la wiki
         run: |
           cd fabrica/motor && python3 -c '
-          from piloto import wiki_texto, imagenes_wiki
+          from piloto import wiki_texto, imagenes_wiki, imagenes_foros
           for wiki, buscar, pal in [("forza.fandom.com", "Warthog Forza Horizon 5", ["Warthog", "Halo"]),
                                     ("gta.fandom.com", "Ghost Peds Grand Theft Auto V", ["ghost", "Mount Gordo"])]:
               w = wiki_texto(wiki, buscar, pal)
               print(wiki, "->", w[0] if w else None)
               if w:
                   imgs = imagenes_wiki(wiki, w[0], pal + [buscar])
-                  print(len(imgs), "imágenes:"); [print("  ", u) for u in imgs]'
+                  print(len(imgs), "imágenes de la wiki:"); [print("  ", u) for u in imgs]
+              f = imagenes_foros(None, "Forza Horizon 5" if "forza" in wiki else "GTA 5", buscar, pal)
+              print(len(f), "imágenes de foros:"); [print("  ", u) for u in f]'
