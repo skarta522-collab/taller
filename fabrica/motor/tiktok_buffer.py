@@ -1,0 +1,125 @@
+# Aparato TikTok: manda a TikTok, con Buffer (plan gratis), los reels que Jhossep YA aprobó y que ya salieron en Facebook.
+# No publica nada que no tenga su "Aprobar". Lo corre GitHub (gratis), sin Claude.
+# Uso:  python3 motor/tiktok_buffer.py <carpeta de la rama videos> probar|publicar
+#   iniciar  -> al encender: anota lo ya publicado como viejo, no manda nada.
+#   probar   -> solo lee: lista los canales de TikTok conectados en Buffer y las opciones del API. No sube ni publica nada.
+#   publicar -> sube a Buffer cada reel aprobado y publicado en Facebook que aún no fue a TikTok, y Buffer lo publica.
+# Secreto: BUFFER_API_KEY (Buffer > Settings > API). Nunca se imprime.
+# Marca "generado con IA" en TikTok por defecto (voz sintética; pedido de Jhossep 17-dic). TIKTOK_IA=no la quita.
+# Variables (opcionales): TIKTOK_DESTINOS="nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7"
+#   TIKTOK_POR_CORRIDA=1 (cuántos reels por canal en cada corrida)
+import base64, json, os, sys, time, urllib.error, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from guardar_video import traer
+
+V = sys.argv[1]; MODO = sys.argv[2] if len(sys.argv) > 2 else "probar"
+KEY = os.environ.get("BUFFER_API_KEY", "")
+TEMA = os.environ.get("NTFY_TEMA", "")
+API = "https://api.buffer.com"; SUBIDAS = "https://uploads.buffer.com/uploads"
+REG = os.path.join(V, "tiktok.json")
+DEST = dict(p.split(":", 1) for p in os.environ.get("TIKTOK_DESTINOS", "nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7").split(",") if ":" in p)
+POR = int(os.environ.get("TIKTOK_POR_CORRIDA", "1") or 1)
+
+def avisar(t, x):
+    if TEMA: urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TEMA}", x.encode(), {"Title": t}), timeout=30)
+
+def gql(q, var=None):
+    req = urllib.request.Request(API, json.dumps({"query": q, "variables": var or {}}).encode(),
+                                 {"Content-Type": "application/json", "Authorization": "Bearer " + KEY})
+    try: r = json.load(urllib.request.urlopen(req, timeout=120))
+    except urllib.error.HTTPError as e: raise SystemExit(f"Buffer respondió {e.code}: {e.read().decode()[:400]}")
+    if r.get("errors"): raise SystemExit("Buffer: " + json.dumps(r["errors"])[:600])
+    return r["data"]
+
+def organizacion():
+    return gql("{ account { organizations { id } } }")["account"]["organizations"][0]["id"]
+
+def canales(org):
+    c = gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]
+    return [x for x in c if str(x.get("service", "")).lower() == "tiktok"]
+
+def subir(org, ruta):  # tus: crea y sube en una sola petición (los reels pesan menos de 100 MB)
+    datos = open(ruta, "rb").read()
+    meta = ",".join(f"{k} {base64.b64encode(v.encode()).decode()}" for k, v in (("filename", os.path.basename(ruta)), ("organizationId", org)))
+    req = urllib.request.Request(SUBIDAS, datos, {"Authorization": "Bearer " + KEY, "Tus-Resumable": "1.0.0", "Upload-Length": str(len(datos)),
+                                 "Upload-Metadata": meta, "Content-Type": "application/offset+octet-stream"}, method="POST")
+    try: r = urllib.request.urlopen(req, timeout=600)
+    except urllib.error.HTTPError as e: raise SystemExit(f"Buffer no recibió el video ({e.code}): {e.read().decode()[:300]}")
+    cuerpo = r.read().decode() or "{}"
+    a = json.loads(cuerpo); a = a.get("asset", a)
+    if not a.get("id"): raise SystemExit("Buffer no devolvió el id del video: " + cuerpo[:300])
+    espera = 5
+    while a.get("status") not in (None, "ready") and espera <= 60:
+        time.sleep(espera); espera *= 2
+        try: a = gql("query($i: AssetsInput!){ assets(input:$i){ id status } }", {"i": {"ids": [a["id"]]}})["assets"][0]
+        except SystemExit as e: print("No pude revisar el estado del video:", e); break
+    return a["id"]
+
+def publicar_en(canal, asset, texto):
+    q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
+    r = gql(q, {"i": {"channelId": canal, "text": texto[:2200], "mode": "shareNow", "schedulingType": "automatic",
+                      "needsApproval": False, "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1500}}}],
+                      # contenido comercial de su propio negocio (venden Game Pass por WhatsApp): TikTok pide marcarlo como "Tu marca"
+                      "metadata": {"tiktok": {"title": texto.split("\n")[0][:90], "isBrandOrganic": True, "isBrandedContent": False,
+                                              "isAiGenerated": (os.environ.get("TIKTOK_IA") or "si") == "si"}}}})["createPost"]
+    if r.get("message"): raise SystemExit("Buffer no creó la publicación: " + r["message"])
+    return r["post"]["id"]
+
+def tipo(n):
+    try:
+        t = gql('{ __type(name:"%s"){ kind enumValues{ name } inputFields{ name type{ name kind ofType{ name } } } fields{ name type{ name kind ofType{ name } } } } }' % n)["__type"]
+    except SystemExit as e: print("No pude leer", n, e); return None
+    if not t: print(n, "no existe"); return None
+    if t.get("enumValues"): print(n, "=", [e["name"] for e in t["enumValues"]])
+    for k in ("inputFields", "fields"):
+        if t.get(k): print(n, k, [f["name"] + ":" + str(f["type"].get("name") or (f["type"].get("ofType") or {}).get("name")) for f in t[k]])
+    return t
+
+def probar():
+    if not KEY: print("Falta el secreto BUFFER_API_KEY."); avisar("TikTok: falta la clave de Buffer", "Guarda BUFFER_API_KEY en los secretos de fabrica-reels."); return
+    org = organizacion(); tt = canales(org)
+    for n in ("ShareMode", "SchedulingType", "VideoAssetInput", "VideoMetadataInput", "TikTokPostMetadataInput", "TiktokPostType", "PostType", "OrganizationLimits"):
+        tipo(n)
+    recordatorio = {}
+    try:  # ¿Buffer publica solo o manda recordatorio? (TiktokMetadata.defaultToReminders)
+        for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name service metadata { ... on TiktokMetadata { defaultToReminders } } } }", {"i": {"organizationId": org}})["channels"]:
+            if str(c.get("service", "")).lower() == "tiktok": recordatorio[c["name"]] = (c.get("metadata") or {}).get("defaultToReminders")
+        print("TikTok con recordatorio por defecto:", recordatorio)
+    except SystemExit as e: print("No pude leer si usa recordatorios:", e)
+    nombres = [f"{c.get('displayName') or c['name']} ({c['name']})" for c in tt]
+    print("Canales TikTok en Buffer:", nombres)
+    falta = [u for u in DEST.values() if not any(u.lower() in (c["name"] + " " + str(c.get("displayName"))).lower() for c in tt)]
+    modo = "; ".join(f"{k}: {'solo recordatorio' if v else 'publica solo' if v is False else 'sin dato'}" for k, v in recordatorio.items())
+    avisar("TikTok por Buffer: prueba", "Buffer ve estos TikTok: " + (", ".join(nombres) or "ninguno") + (". No encuentro: " + ", ".join(falta) if falta else ".") + (" " + modo + "." if modo else "") + " No se publicó nada.")
+
+def publicar():
+    if not KEY: print("Falta BUFFER_API_KEY: no se manda nada a TikTok."); return
+    E = json.load(open(os.path.join(V, "aprobados.json"))) if os.path.exists(os.path.join(V, "aprobados.json")) else {"publicados": {}}
+    if not os.path.exists(REG) or MODO == "iniciar":  # al encender: lo ya publicado antes del aparato no se manda
+        R0 = json.load(open(REG)) if os.path.exists(REG) else {}
+        for k in E.get("publicados", {}):
+            if "@" not in k and k not in R0: R0[k] = {"viejo": True}
+        json.dump(R0, open(REG, "w"), indent=1)
+        print("Anoté lo ya publicado como viejo (no va a TikTok):", len(R0)); return
+    R = json.load(open(REG))
+    org = organizacion(); tt = canales(org)
+    hechos = {}
+    for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
+        if "@" in k or k.startswith("prueba") or k in R: continue
+        f = os.path.join(V, k + "_pagina.txt"); pag = open(f).read().strip() if os.path.exists(f) else "nivelpro"
+        usuario = DEST.get(pag)
+        if not usuario or hechos.get(usuario, 0) >= POR: continue
+        canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
+        if not canal: print("Buffer no tiene conectado", usuario, "- queda esperando:", k); continue
+        ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
+        try:
+            pid = publicar_en(canal["id"], subir(org, traer(V, k)), texto)
+        except SystemExit as e:
+            print("No salió en TikTok", usuario, k, e); avisar("TikTok: no salió " + k, str(e)[:300]); continue
+        R[k] = {"tiktok": usuario, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+        hechos[usuario] = hechos.get(usuario, 0) + 1
+        print("ENVIADO A TIKTOK", k, "@" + usuario); avisar("Enviado a TikTok @" + usuario, f"El reel {k} se mandó a TikTok @{usuario} por Buffer.")
+        json.dump(R, open(REG, "w"), indent=1)
+    if not hechos: print("Nada nuevo para TikTok.")
+
+probar() if MODO == "probar" else publicar()  # publicar | iniciar

@@ -1,0 +1,237 @@
+# Publicar en Facebook (página Nivel Pro) SOLO los reels que Jhossep aprobó con el botón del celular.
+# Uso (lo corre GitHub):  python3 motor/publicar.py <carpeta de la rama videos> [recoger] [publicar]
+#   recoger  -> lee los toques de "Aprobar" (ntfy) y los anota en aprobados.json
+#   publicar -> sube a Facebook el primer reel aprobado que no se haya publicado (uno por horario)
+# Secretos: NTFY_TEMA, APROBAR_CLAVE (opcional) y FB_USER_TOKEN (un solo token que ve todas las páginas que manejas).
+#   Antes: FB_PAGE_ID + FB_PAGE_TOKEN (solo Nivel Pro); sigue sirviendo si no hay FB_USER_TOKEN.
+# Cada reel trae <clave>_pagina.txt (nivelpro, gamepassbogota o kratox) y sale en ESA página.
+import json, os, sys, hmac, hashlib, urllib.error, urllib.request, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from guardar_video import traer, existe
+
+V = sys.argv[1]
+MODOS = sys.argv[2:]
+TEMA = os.environ.get("NTFY_TEMA", "")
+EST = os.path.join(V, "aprobados.json")
+API = "https://graph.facebook.com/v21.0"
+
+def clave_secreta():
+    return (os.environ.get("APROBAR_CLAVE") or TEMA).encode()
+
+def ficha(clave):  # código que solo conoce quien tiene el secreto: nadie más puede aprobar
+    return hmac.new(clave_secreta(), clave.encode(), hashlib.sha256).hexdigest()[:16]
+
+def estado():
+    if os.path.exists(EST): return json.load(open(EST))
+    return {"aprobados": [], "publicados": {}}
+
+def avisar(titulo, texto):
+    if not TEMA: return
+    req = urllib.request.Request(f"https://ntfy.sh/{TEMA}", texto.encode(), {"Title": titulo})
+    urllib.request.urlopen(req, timeout=30)
+
+def recoger(E):
+    if not TEMA: return
+    url = f"https://ntfy.sh/{TEMA}-ok/json?poll=1&since=12h"
+    for linea in urllib.request.urlopen(url, timeout=60).read().decode().splitlines():
+        m = json.loads(linea)
+        if m.get("event") != "message": continue
+        partes = m.get("message", "").split()
+        if len(partes) != 2: continue
+        clave, f = partes
+        if not hmac.compare_digest(f, ficha(clave)): print("Ficha falsa para", clave); continue
+        if clave.startswith("prueba"): print("Reel de prueba, no se publica:", clave); continue
+        if not existe(V, clave): continue
+        if clave in E["aprobados"] or clave in E["publicados"]: continue
+        if clave in E.get("retirados", []): print("Retirado a pedido del dueño, no se publica:", clave); continue
+        E["aprobados"].append(clave); print("APROBADO", clave)
+
+def post(url, datos=None, cabeceras=None, cuerpo=None):
+    if datos is not None: cuerpo = urllib.parse.urlencode(datos).encode()
+    req = urllib.request.Request(url, cuerpo, cabeceras or {}, method="POST")
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=300))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"Facebook respondió {e.code}: {e.read().decode()[:400]}")
+
+BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"]}
+WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422"}  # los dos vistos en el botón de cada página
+ESPEJO = {"nivelpro": ["gpultimate"]}  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
+NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode"}
+
+TODAS = []
+CON_INSTAGRAM = {"errocode"}  # páginas cuyo reel aprobado sale también en su Instagram unido (las demás, solo Facebook, como antes)
+
+def instagram_de(pid, tok):
+    """Id y usuario del Instagram de empresa unido a la página, o (None, None)."""
+    try:
+        r = json.load(urllib.request.urlopen(f"{API}/{pid}?fields=instagram_business_account{{id,username}}&access_token={urllib.parse.quote(tok)}", timeout=30))
+        ig = r.get("instagram_business_account") or {}
+        return ig.get("id"), ig.get("username")
+    except Exception as e:  # noqa: BLE001
+        print("No pude leer el Instagram de la página:", str(e)[:150]); return None, None
+
+def subir_ig(k, ig, tok):
+    """Sube el reel al Instagram por carga directa (no necesita enlace público) y lo publica."""
+    import time
+    video = traer(V, k)  # si está en Releases, lo baja
+    ft = os.path.join(V, k + "_publicacion.txt")
+    txt = (open(ft).read().strip() if os.path.exists(ft) else "")[:2100]
+    r = post(f"{API}/{ig}/media", {"media_type": "REELS", "upload_type": "resumable", "caption": txt, "access_token": tok})
+    cid = r["id"]; datos = open(video, "rb").read()
+    post(r.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{cid}", cuerpo=datos,
+         cabeceras={"Authorization": "OAuth " + tok, "offset": "0", "file_size": str(len(datos))})
+    for _ in range(40):  # Instagram procesa el video antes de dejar publicarlo
+        time.sleep(15)
+        st = json.load(urllib.request.urlopen(f"{API}/{cid}?fields=status_code&access_token={urllib.parse.quote(tok)}", timeout=30)).get("status_code")
+        if st == "FINISHED": break
+        if st in ("ERROR", "EXPIRED"): raise SystemExit("Instagram no aceptó el video: " + str(st))
+    return post(f"{API}/{ig}/media_publish", {"creation_id": cid, "access_token": tok})["id"]
+
+def paginas_fb():
+    """{pagina: (id, token)} de las páginas que el token puede manejar."""
+    out = {}
+    ut = os.environ.get("FB_USER_TOKEN")
+    if ut:
+        try:
+            r = json.load(urllib.request.urlopen(f"{API}/me/accounts?fields=id,name,access_token&limit=100&access_token={urllib.parse.quote(ut)}", timeout=60))
+            for p in r.get("data", []):
+                nom = p["name"].lower()
+                for clave, palabras in BUSCAR.items():
+                    if clave not in out and any(w in nom for w in palabras):
+                        out[clave] = (p["id"], p["access_token"])
+            todas = list(r.get("data", []))
+            # páginas que están en un portafolio de empresa (Business Suite): /me/accounts no siempre las trae
+            try:
+                yo = json.load(urllib.request.urlopen(f"{API}/me?fields=name&access_token={urllib.parse.quote(ut)}", timeout=30))
+                print("Perfil del token:", yo.get("name"))
+                bs = json.load(urllib.request.urlopen(f"{API}/me/businesses?fields=id,name&limit=50&access_token={urllib.parse.quote(ut)}", timeout=60)).get("data", [])
+                print("Empresas que ve el token:", [b["name"] for b in bs])
+                for b in bs:
+                    for tipo in ("owned_pages", "client_pages"):
+                        try:
+                            rr = json.load(urllib.request.urlopen(f"{API}/{b['id']}/{tipo}?fields=id,name,access_token&limit=100&access_token={urllib.parse.quote(ut)}", timeout=60))
+                            for p in rr.get("data", []):
+                                print("Página en la empresa", b["name"], ":", p["name"], "(con permiso para publicar)" if p.get("access_token") else "(sin permiso para publicar)")
+                                if p.get("access_token") and all(p["id"] != q["id"] for q in todas): todas.append(p)
+                        except urllib.error.HTTPError as e:
+                            print("No pude leer", tipo, "de", b["name"], e.code)
+            except urllib.error.HTTPError as e:
+                print("No pude leer las empresas:", e.code, e.read().decode()[:200])
+            for p in todas[len(r.get("data", [])):]:
+                nom = p["name"].lower()
+                for clave, palabras in BUSCAR.items():
+                    if clave not in out and any(w in nom for w in palabras):
+                        out[clave] = (p["id"], p["access_token"])
+            print("Páginas encontradas:", {k: NOMBRES[k] for k in out})
+            TODAS[:] = [p["name"] for p in todas]
+            print("Todas las páginas que ve el token:", TODAS)
+        except urllib.error.HTTPError as e:
+            print("Facebook no aceptó FB_USER_TOKEN:", e.code, e.read().decode()[:300])
+    if "nivelpro" not in out and os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN"):
+        out["nivelpro"] = (os.environ["FB_PAGE_ID"], os.environ["FB_PAGE_TOKEN"])
+    return out
+
+def pagina_de(k):
+    f = os.path.join(V, k + "_pagina.txt")
+    return open(f).read().strip() if os.path.exists(f) else "nivelpro"
+
+def subir(k, pid, tok, pagina=None):
+    video = traer(V, k)  # si está en Releases, lo baja
+    ft = os.path.join(V, k + "_publicacion.txt")
+    txt = open(ft).read().strip() if os.path.exists(ft) else ""
+    pag = pagina or pagina_de(k)
+    if pag in ("gamepasscolombia", "gpultimate"): pag = "nivelpro"  # mismo cierre y enlace de WhatsApp que Nivel Pro
+    if pag in WA_LINK and "wa.me" not in txt:  # enlace que abre el chat de WhatsApp de esa página
+        txt += "\n\n💬 Escríbenos por WhatsApp: https://wa.me/" + WA_LINK[pag]
+    if pag == "kratox" and "workers.dev" not in txt:
+        txt += "\n\n🎮 Ver página: https://kratoxgames.skarta522.workers.dev"
+    r = post(f"{API}/{pid}/video_reels", {"upload_phase": "start", "access_token": tok})
+    vid = r["video_id"]
+    datos = open(video, "rb").read()
+    post(f"https://rupload.facebook.com/video-upload/v21.0/{vid}", cuerpo=datos,
+         cabeceras={"Authorization": "OAuth " + tok, "offset": "0", "file_size": str(len(datos))})
+    post(f"{API}/{pid}/video_reels", {"upload_phase": "finish", "video_id": vid, "video_state": "PUBLISHED",
+                                      "description": txt, "access_token": tok})
+    return vid
+
+def publicar(E):
+    pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
+    if not pend: print("Nada aprobado por publicar."); return
+    FB = paginas_fb()
+    if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
+    hechas = set()
+    for k in pend:  # uno por página en cada horario
+        pag = pagina_de(k)
+        if pag in hechas: continue
+        if pag not in FB: print("El token no maneja la página", NOMBRES.get(pag, pag), "- queda esperando:", k); continue
+        vid = subir(k, *FB[pag])
+        E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag)
+        print("PUBLICADO", k, NOMBRES.get(pag, pag), vid)
+        avisar("Publicado en " + NOMBRES.get(pag, pag), f"El reel {k} ya salió en la página de Facebook {NOMBRES.get(pag, pag)}.")
+        for esp in ESPEJO.get(pag, []):  # copia en la página espejo (Colombia game pass Ultimate)
+            if esp in FB and k + "@" + esp not in E["publicados"]:
+                try:
+                    E["publicados"][k + "@" + esp] = subir(k, *FB[esp], pagina=esp); print("PUBLICADO también en", NOMBRES[esp]); avisar("Publicado en " + NOMBRES[esp], f"El reel {k} también salió en {NOMBRES[esp]}.")
+                except SystemExit as e:
+                    print("No salió en", NOMBRES[esp], e)
+        if pag in CON_INSTAGRAM and k + "@ig" not in E["publicados"]:
+            ig, usuario = instagram_de(*FB[pag])
+            if ig:
+                try:
+                    E["publicados"][k + "@ig"] = subir_ig(k, ig, FB[pag][1]); print("PUBLICADO también en Instagram @" + str(usuario))
+                    avisar("Publicado en Instagram", f"El reel {k} también salió en Instagram @{usuario}.")
+                except (SystemExit, Exception) as e:  # noqa: BLE001
+                    print("No salió en Instagram:", str(e)[:300])
+            else: print("La página", NOMBRES[pag], "no tiene Instagram de empresa unido.")
+
+def revisar():  # prueba del token: avisa al celular qué páginas ve (nunca muestra el token)
+    if not (os.environ.get("FB_USER_TOKEN") or os.environ.get("FB_PAGE_TOKEN")):
+        avisar("Falta el token de Facebook", "No encuentro el secreto FB_USER_TOKEN en GitHub."); return
+    ut = os.environ.get("FB_USER_TOKEN")
+    vence = ""
+    if ut:  # vigencia y permisos del token (nunca se muestra el token)
+        try:
+            dt = json.load(urllib.request.urlopen(f"{API}/debug_token?input_token={urllib.parse.quote(ut)}&access_token={urllib.parse.quote(ut)}", timeout=30)).get("data", {})
+            exp = dt.get("data_access_expires_at") or 0; fin = dt.get("expires_at") or 0
+            import datetime
+            f = lambda t: "no vence" if not t else datetime.datetime.fromtimestamp(t, datetime.timezone(datetime.timedelta(hours=-5))).strftime("%d-%m-%Y %I:%M %p")
+            vence = f"Token válido: {dt.get('is_valid')}. Vence: {f(fin)}. Acceso a datos hasta: {f(exp)}. Permisos: {', '.join(dt.get('scopes', []))}"
+            print(vence)
+        except Exception as e:  # noqa: BLE001
+            print("No pude revisar la vigencia del token:", str(e)[:200])
+    FB = paginas_fb()
+    # el número del botón de WhatsApp que ya tiene cada página (para el cierre de sus reels)
+    nums = {}
+    for k, (pid, tok) in FB.items():
+        try:
+            r = json.load(urllib.request.urlopen(f"{API}/{pid}?fields=whatsapp_number&access_token={urllib.parse.quote(tok)}", timeout=30))
+            if r.get("whatsapp_number"): nums[k] = r["whatsapp_number"]
+        except Exception as e:  # noqa: BLE001
+            print("No pude leer el WhatsApp de", NOMBRES[k], str(e)[:120])
+    if nums: json.dump(nums, open(os.path.join(V, "whatsapp_paginas.json"), "w"), indent=1)
+    print("WhatsApp de las páginas:", nums)
+    igs = []
+    for k in CON_INSTAGRAM & set(FB):
+        ig, usuario = instagram_de(*FB[k])
+        print("Instagram unido a", NOMBRES[k], ":", ("@" + usuario) if ig else "ninguno")
+        if ig: igs.append(f"{NOMBRES[k]} → Instagram @{usuario}")
+    conocidos = {"nivelpro": "3202799422", "gamepassbogota": "3224713455"}  # los que salen en el cierre de los reels
+    for k, num in nums.items():
+        d = "".join(c for c in num if c.isdigit())[-10:]
+        if k in conocidos and d != conocidos[k]:
+            avisar("WhatsApp distinto en " + NOMBRES[k], f"El botón de WhatsApp de la página {NOMBRES[k]} tiene otro número que el cierre de los reels. Pásale este aviso a Claude.")
+    ve = [NOMBRES[k] for k in NOMBRES if k in FB]; falta = [NOMBRES[k] for k in NOMBRES if k not in FB]
+    if ve: avisar("Token de Facebook listo", "Puedo publicar en: " + ", ".join(ve) + (". No veo: " + ", ".join(falta) if falta else ".")
+                  + ("\n" + "; ".join(igs) if igs else "")
+                  + ("\nPáginas que ve el token: " + ", ".join(TODAS) if TODAS else "") + ("\n" + vence if vence else ""))
+    else: avisar("El token de Facebook no sirvió", "No veo ninguna página. Revisa los permisos y vuelve a sacar el token.")
+
+E = estado()
+if "revisar" in MODOS: revisar()
+if "recoger" in MODOS: recoger(E)
+if "publicar" in MODOS: publicar(E)
+if "recoger" in MODOS or "publicar" in MODOS:
+    json.dump(E, open(EST, "w"), ensure_ascii=False, indent=1)
+if "ficha" in MODOS:  # usado por el piloto para armar el botón
+    print(ficha(os.environ["CLAVE"]))

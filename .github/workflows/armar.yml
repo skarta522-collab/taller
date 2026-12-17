@@ -75,10 +75,14 @@ jobs:
       - name: Guardar videos en la rama privada "videos" (avisa con botón Aprobar)
         if: always() && steps.fab.outcome == 'success'
         working-directory: f
+        env:
+          LLAVE: ${{ secrets.FABRICA_LLAVE }}
         run: |
           claves="${{ steps.reel.outputs.claves }}"
           mkdir -p /tmp/v && cp salida/*.mp4 salida/*.txt /tmp/v/ 2>/dev/null || true
           cp /tmp/registro_taller_${{ inputs.trabajo }}.txt /tmp/v/ 2>/dev/null || true
+          # Video completo a Releases de la fábrica privada (no gasta espacio); en la rama queda una copia chica.
+          [ -n "$claves" ] && GH_TOKEN="$LLAVE" FABRICA_REPO=skarta522-collab/fabrica-reels python3 motor/guardar_video.py /tmp/v $claves
           if [ -n "$claves" ]; then msg="Reels del taller: $claves"
           elif [ "${{ inputs.trabajo }}" = despensa ] && [ "${{ steps.reel.outcome }}" = success ] && [ "${{ steps.reel.outputs.guiones }}" != "0" ]; then echo "Despensa lista."; exit 0
           else msg="Falla del taller: ${{ inputs.trabajo }}"; fi
