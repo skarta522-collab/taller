@@ -31,6 +31,7 @@ jobs:
         with:
           path: codigo
       - name: Datos privados de la fábrica
+        id: fab
         uses: actions/checkout@v4
         with:
           repository: skarta522-collab/fabrica-reels
@@ -63,7 +64,7 @@ jobs:
           echo "Terminó con código $st (el registro completo queda en la rama privada prueba-taller)."
           ls salida/*.mp4 > /dev/null 2>&1 || { echo "No salió ningún video."; exit 1; }
       - name: Guardar el video en la rama privada "prueba-taller" (no publica, no avisa)
-        if: always()
+        if: always() && steps.fab.outcome == 'success'
         working-directory: f
         run: |
           mkdir -p /tmp/v && cp salida/*.mp4 salida/*.txt /tmp/v/ 2>/dev/null || true
