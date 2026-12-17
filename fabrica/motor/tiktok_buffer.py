@@ -112,6 +112,7 @@ def publicar():
         canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
         if not canal: print("Buffer no tiene conectado", usuario, "- queda esperando:", k); continue
         ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
+        from llamado import con_llamado; texto = con_llamado(texto, k, pag)  # pregunta + seguir (17-dic)
         try:
             pid = publicar_en(canal["id"], subir(org, traer(V, k)), texto)
         except SystemExit as e:

@@ -264,6 +264,7 @@ def subir(k, pid, tok, pagina=None):
     txt = open(ft).read().strip() if os.path.exists(ft) else ""
     pag = pagina or pagina_de(k)
     if pag in ("gamepasscolombia", "gpultimate"): pag = "nivelpro"  # mismo cierre y enlace de WhatsApp que Nivel Pro
+    from llamado import con_llamado; txt = con_llamado(txt, k, pag)  # pregunta + seguir (17-dic)
     if pag in WA_LINK and "wa.me" not in txt:  # enlace que abre el chat de WhatsApp de esa página
         txt += "\n\n💬 Escríbenos por WhatsApp: https://wa.me/" + WA_LINK[pag]
     if pag == "kratox" and "workers.dev" not in txt:
