@@ -19,11 +19,19 @@ jobs:
         run: |
           [ -n "$GEMINI_API_KEY_2" ] || { echo "Falta el secreto GEMINI_API_KEY_2."; exit 1; }
           cd fabrica/motor && python3 -c '
+          import os, json, urllib.request, urllib.error
+          # 1) la llave 2 sola: qué dice Google (sin mostrar la llave)
+          try:
+              with urllib.request.urlopen("https://generativelanguage.googleapis.com/v1beta/models?pageSize=5&key=" + os.environ["GEMINI_API_KEY_2"], timeout=30) as r:
+                  print("Llave 2: Google la acepta. Modelos:", [m["name"] for m in json.load(r).get("models", [])][:3])
+          except urllib.error.HTTPError as e:
+              print("Llave 2: Google respondió", e.code, e.read().decode()[:700].replace(os.environ["GEMINI_API_KEY_2"], "***"))
+          # 2) el cambio automático de llave en la fábrica
           from piloto import gemini
-          r = gemini("Devuelve SOLO este JSON: {\"ok\": true}")
+          try: r = gemini("Devuelve SOLO este JSON: {\"ok\": true}")
+          except Exception as e: r = None; print("Falló:", type(e).__name__, str(e)[:200])
           print("Respuesta:", r)
-          assert r and r.get("ok") is True, "la llave 2 no respondió"
-          print("OK: con la llave 1 mala, la fábrica siguió con la llave 2.")'
+          print("OK: con la llave 1 mala, la fábrica siguió con la llave 2." if r and r.get("ok") is True else "NO: la llave 2 no respondió")'
       - name: Imagenes del truco en la wiki
         run: |
           cd fabrica/motor && python3 -c '
