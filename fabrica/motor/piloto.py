@@ -10,7 +10,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLA, HECHOS, TEMAS = (os.path.join(RAIZ, x) for x in ("reels/cola", "reels/hechos", "temas/temas.json"))
 RESERVA = os.path.join(RAIZ, "reels", "reserva")  # 17-dic: guiones escritos por Claude que solo se usan si Gemini falla y la cola está vacía
 
-REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 25 a 35 segundos,
+REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 20 a 60 segundos (tú decides según lo que necesite el truco),
 narrado por una voz femenina mexicana, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
 Reglas:
 - Español latino sencillo y con energía. La primera frase es el gancho: máximo 8 palabras, se dice en menos de 2 segundos y
@@ -23,7 +23,8 @@ Reglas:
 - Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que pasa.").
 - Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
 - Nunca digas precios, "suscripción", Xbox ni Game Pass. Usa SOLO lo que digan las notas: nunca inventes lugares, horas, botones ni resultados.
-- Entre 60 y 85 palabras. Ritmo rápido, sin relleno: cada frase deja con ganas de la siguiente.
+- Largo según el contenido: truco simple 50-75 palabras; truco con pasos o varias partes hasta 150 palabras. Nunca menos de 45
+  (menos de 10 segundos no paga). Ritmo rápido, sin relleno: cada frase deja con ganas de la siguiente.
 Devuelve SOLO JSON con estas claves:
  "titulo": título corto (máx 5 palabras),
  "texto": el guion completo,
@@ -81,7 +82,17 @@ Devuelve SOLO JSON con estas claves:
  "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + crédito del tráiler + 4 hashtags sin nombrar Game Pass ni Xbox)."""
 
 def gemini(prompt):
-    clave = os.environ.get("GEMINI_API_KEY")
+    # 17-dic: si la primera llave falla o se queda sin cupo, se prueba con la segunda (secreto GEMINI_API_KEY_2, si existe)
+    try:
+        r = _gemini(prompt, os.environ.get("GEMINI_API_KEY"))
+        if r is not None or not os.environ.get("GEMINI_API_KEY_2"): return r
+    except Exception as e:  # noqa: BLE001
+        if not os.environ.get("GEMINI_API_KEY_2"): raise
+        print("Llave 1 de Gemini falló (", type(e).__name__, "): pruebo con la llave 2")
+    _MODELOS.clear()
+    return _gemini(prompt, os.environ["GEMINI_API_KEY_2"])
+
+def _gemini(prompt, clave):
     if not clave: return None
     if not _MODELOS:  # el nombre del modelo cambia con el tiempo: se elige el Flash más nuevo disponible
         try:
@@ -143,6 +154,8 @@ EXPERIMENTOS = {
     # 17-dic, ganchos que le gustan al dueño: pregunta al inicio y la respuesta solo al final (la gente se queda para saberla)
     "pregunta_respuesta_final": "Abre con una pregunta intrigante de máximo 8 palabras y NO la respondas hasta la última frase antes del cierre; en medio, crea suspenso.",
     "sabias_este_truco": "Abre con \"¿Sabías este truco para...?\" (di para qué sirve, no cómo se hace) y revela el cómo solo al final.",
+    # 17-dic, pedido del dueño: "dónde encontrar dinero, carros, cosas o lugares": la gente se queda para saber la ubicación
+    "donde_esta_al_final": "Abre prometiendo DÓNDE encontrar algo valioso (dinero, un carro, un arma, un objeto o un lugar secreto) sin decir dónde, y revela la ubicación exacta solo al final.",
     "lista_al_final": "Abre prometiendo algo concreto (\"3 cosas que...\" o \"el secreto número 1 está al final\") y deja lo mejor para el final.",
     "corto_15s": "Hazlo muy corto: entre 35 y 45 palabras (unos 15 a 18 segundos), nunca menos de 30 palabras.",
     "gancho_pregunta_directa": "Abre con una pregunta directa al que mira (ej. \"¿Tú sabías esto?\") en vez de los ganchos de siempre.",
@@ -166,7 +179,7 @@ def elegir_experimento(datos):
 # 3) Cada truco lleva el apoyo visual que necesite (no siempre mapa) y su frase "Guarda este video para que no pierdas ...".
 TRUCOS_PAGINAS = [x.strip() for x in os.environ.get("TRUCOS_PAGINAS", "nivelpro,kratox").split(",") if x.strip()]
 PROPONER = """Eres experto en el videojuego "JUEGO". Propón 4 trucos, secretos o easter eggs REALES y conocidos de ese juego,
-de los que la gente quiere guardar para hacerlos después (ubicación secreta, arma u objeto escondido, evento a cierta hora,
+de los que la gente quiere guardar para hacerlos después (prefiere DÓNDE ENCONTRAR dinero, carros, armas u objetos escondidos; ubicación secreta, arma u objeto escondido, evento a cierta hora,
 código, dinero o experiencia fácil, final secreto). YA_HECHOS
 Devuelve SOLO JSON: {"wiki": "subdominio de la wiki del juego en Fandom (ej. gta.fandom.com)",
  "candidatos": [{"truco": "título corto en español", "buscar": "2 a 4 palabras en inglés para buscarlo en la wiki",
@@ -285,8 +298,8 @@ def guion_desde_tema(pagina="nivelpro"):
         try: nuevo_truco(temas, hechos)
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
     temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
-    exp = None
-    if CADA > 0 and _hechos_hoy[0] % CADA == CADA - 1:
+    exp = os.environ.get("FORZAR_EXPERIMENTO") or None  # para reels de prueba
+    if not exp and CADA > 0 and _hechos_hoy[0] % CADA == CADA - 1:
         exp = elegir_experimento(datos); print("EXPERIMENTO:", exp)
     _hechos_hoy[0] += 1
     for t in temas:

@@ -43,6 +43,7 @@ jobs:
         working-directory: f
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}  # llave de respaldo (si existe)
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           TRABAJO: ${{ inputs.trabajo }}
           N: ${{ inputs.cantidad }}

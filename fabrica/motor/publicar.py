@@ -30,8 +30,38 @@ def avisar(titulo, texto):
     req = urllib.request.Request(f"https://ntfy.sh/{TEMA}", texto.encode(), {"Title": titulo})
     urllib.request.urlopen(req, timeout=30)
 
+ESPERA = int(os.environ.get("ESPERA_SEG", "7200"))  # 2 horas para tocar Rechazar
+
+def _mensajes(tema):
+    for linea in urllib.request.urlopen(f"https://ntfy.sh/{tema}/json?poll=1&since=12h", timeout=60).read().decode().splitlines():
+        m = json.loads(linea)
+        if m.get("event") != "message": continue
+        partes = m.get("message", "").split()
+        if len(partes) == 2 and hmac.compare_digest(partes[1], ficha(partes[0])): yield partes[0], m.get("time", 0)
+        elif len(partes) == 2: print("Ficha falsa para", partes[0])
+
+def recoger_auto(E):
+    # 17-dic: primero los Rechazar (quedan retirados para siempre), luego los que pasaron la revisión y nadie rechazó en 2 h.
+    import time
+    rech = set()
+    for clave, _ in _mensajes(f"{TEMA}-no"):
+        rech.add(clave)
+        if clave.startswith("prueba"): print("Reel de prueba RECHAZADO (no se publica):", clave); continue
+        if clave in E["publicados"]: print("Rechazado pero ya estaba publicado:", clave); continue
+        E.setdefault("retirados", [])
+        if clave not in E["retirados"]: E["retirados"].append(clave); print("RECHAZADO, no se publica:", clave)
+        if clave in E["aprobados"]: E["aprobados"].remove(clave)
+    for clave, t in _mensajes(f"{TEMA}-auto"):
+        if clave in rech or clave in E.get("retirados", []) or clave in E["aprobados"] or clave in E["publicados"]: continue
+        falta = ESPERA - (time.time() - t)
+        if falta > 0: print(f"Esperando: {clave} se puede rechazar {int(falta // 60)} min más"); continue
+        if clave.startswith("prueba"): print("Reel de prueba: nadie lo rechazó, pasaría a aprobado (no se publica):", clave); continue
+        if not existe(V, clave): print("No encuentro el video de", clave); continue
+        E["aprobados"].append(clave); print("APROBADO SOLO (nadie lo rechazó en 2 h):", clave)
+
 def recoger(E):
     if not TEMA: return
+    recoger_auto(E)
     url = f"https://ntfy.sh/{TEMA}-ok/json?poll=1&since=12h"
     for linea in urllib.request.urlopen(url, timeout=60).read().decode().splitlines():
         m = json.loads(linea)

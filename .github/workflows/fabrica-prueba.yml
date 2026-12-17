@@ -10,6 +10,14 @@ on:
         type: choice
         options: [piloto, kratox, errocode]
         default: piloto
+      experimento:
+        description: "Gancho a probar (vacío = el normal). Ej: donde_esta_al_final"
+        required: false
+        default: ""
+      sonido:
+        description: "Fondo: vacío (lo decide la fábrica), musica o trailer"
+        required: false
+        default: ""
       sin_gemini:
         description: "Rehacer un guion ya escrito (sirve aunque Gemini esté sin cupo)"
         type: choice
@@ -60,9 +68,14 @@ jobs:
         working-directory: f
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}  # llave de respaldo (si existe)
           REELS_POR_DIA: "1"
+          FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
+          FORZAR_SONIDO: ${{ inputs.sonido }}
           TRABAJO: ${{ inputs.trabajo }}
         run: |
+          # con un gancho a probar, Gemini escribe uno nuevo (no se usan los guiones guardados; nada de esto se sube a la fábrica)
+          [ -n "$FORZAR_EXPERIMENTO" ] && [ "${{ inputs.sin_gemini }}" != "si" ] && rm -f reels/cola/*.json && echo "Guion nuevo con el gancho $FORZAR_EXPERIMENTO."
           case "$TRABAJO" in
             piloto) cmd="python3 motor/piloto.py" ;;
             kratox) cmd="python3 motor/kratox_diario.py" ;;

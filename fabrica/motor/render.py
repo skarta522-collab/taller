@@ -33,17 +33,32 @@ lst.close()
 seq=f"cuts_{tag}/seq.mp4"
 subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-f","concat","-safe","0","-i",f"cuts_{tag}/list.txt","-c","copy",seq],check=True)
 mv=S.get("music_vol",0.14)
+# 17-dic: a veces el sonido del tráiler (explosiones, diálogos) va de fondo en vez de la música; igual se agacha cuando habla la voz.
+TRAILER=S.get("sonido")=="trailer"
+if TRAILER: S["bed"]=max(S.get("bed",0.2),0.6); mv=mv*0.35
 # Voz clara (pedido del dueño 17-dic: "la voz casi no se escucha"): la voz sube y la música + sonido del juego
 # se agachan automáticamente mientras ella habla (sidechain), y vuelven a subir en las pausas.
 # 17-dic tarde ("la voz la sentí baja a comparación de la música"): voz 2.2, la música se agacha más fuerte
 # y todo el reel sale a -14 LUFS (el volumen que usan Facebook y TikTok), antes salía a -16.
 fc=f"[0:a]volume={S.get('bed',0.2)}[bed];[1:a]adelay={int(off*1000)}|{int(off*1000)},apad,volume={S.get('voz_vol',2.2)},asplit=2[vo][sc];"
-fc+=f"[3:a]atrim=start={S.get('music_start',0)},asetpts=PTS-STARTPTS,volume='"+("1" if S.get("music_flat") else f"if(gte(t,{main}),{mv}*2.4,{mv})")+"':eval=frame"+("" if S.get("music_flat") else ",afade=t=in:d=1.0")+"[mu];"
+fc+=f"[3:a]atrim=start={S.get('music_start',0)},asetpts=PTS-STARTPTS,volume='"+(("0.35" if TRAILER else "1") if S.get("music_flat") else f"if(gte(t,{main}),{mv}*2.4,{mv})")+"':eval=frame"+("" if S.get("music_flat") else ",afade=t=in:d=1.0")+"[mu];"
 fc+="[bed][mu]amix=inputs=2:duration=first:normalize=0[fondo];[fondo][sc]sidechaincompress=threshold=0.015:ratio=14:attack=10:release=400[fondo2];"
 fc+=f"[fondo2][vo]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={total-0.9}:d=0.9,loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.95[aout];"
-fc+="[0:v]split=2[s1][s2];[s1]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=26:2,eq=brightness=-0.3[bg];"
-fc+="[s2]scale=-2:760,crop=720:760[fg];"
-fc+=f"[bg][fg]overlay=0:250:enable='lt(t,{main})',vignette=PI/5[c1];"
+# 17-dic (el dueño vio "ER-MAN 2" en vez de "SPIDER-MAN 2"): el acercamiento cortaba los lados del tráiler (títulos y logos).
+# Encuadre "mixto" (por defecto): alterna video COMPLETO y ACERCADO cada ~3 s, y los últimos cortes van completos
+# (ahí suelen salir el título y el logo del juego). "completo" = nunca recorta; "cerca" = como antes.
+modo=S.get("encuadre","mixto"); ventanas=[]
+if modo=="cerca": ventanas=[(0,main)]
+elif modo=="mixto":
+    t=0.0; cerca=True; ult=0.0; clipsegs=segs[:-1]
+    for i,(_,_,d) in enumerate(clipsegs):
+        if t-ult>=3.0: cerca=not cerca; ult=t
+        if cerca and i<len(clipsegs)-2: ventanas.append((t,min(t+d,main)))
+        t+=d
+zoom="+".join(f"between(t,{a:.2f},{b-0.01:.2f})" for a,b in ventanas) or "0"
+fc+="[0:v]split=3[s1][s2][s3];[s1]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=26:2,eq=brightness=-0.3[bg];"
+fc+="[s2]scale=720:-2[fgw];[s3]scale=-2:760,crop=720:760[fgz];"
+fc+=f"[bg][fgw]overlay=0:630-h/2:enable='lt(t,{main})'[c0];[c0][fgz]overlay=0:250:enable='{zoom}',vignette=PI/5[c1];"
 fc+=f"[2:v]scale={S.get('logo_w',520)}:-1[lg];[c1][lg]overlay=(W-w)/2:330:enable='gte(t,{main})'[c3];"
 last="c3"
 if S.get("blackout"):

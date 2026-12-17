@@ -9,7 +9,7 @@ MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inic
     "aventura": ["aventura.mp3", 20.02, 0.444],
     "suspenso": ["suspenso.mp3", 20.32, 0.638],
 }
-VOCES = {"dalia": ["es-MX-DaliaNeural", "-10%", "-10Hz"],
+VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suena robótica": menos cambio de tono (antes -10%, -10Hz)
          "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"]}
 CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                   "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
@@ -65,7 +65,7 @@ def main():
     # 2) voz gratis (edge-tts) + realce
     asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
-         "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=4,acompressor=threshold=-20dB:ratio=4:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
+         "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
     W = json.load(open(f"vo_{k}_words.json"))
 
     def wt(word, n=1):
@@ -141,7 +141,11 @@ def main():
          "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"),
          "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRE_DEFECTO),
          "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
-         "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])]}
+         "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])],
+         # 17-dic: encuadre variado (completo/acercado) y 1 de cada 3 reels con el sonido del tráiler de fondo en vez de música
+         "encuadre": C.get("encuadre", "mixto"),
+         "sonido": C.get("sonido") or os.environ.get("FORZAR_SONIDO") or ("trailer" if sum(map(ord, k)) % 3 == 0 else "musica")}
+    print("Encuadre:", S["encuadre"], "| Fondo:", S["sonido"])
     json.dump(S, open(f"s_{k}.json", "w"), ensure_ascii=False)
     salida = os.path.join(RAIZ, "salida", f"{k}.mp4")
     run(["python3", os.path.join(RAIZ, "motor", "render.py"), f"s_{k}.json", salida])

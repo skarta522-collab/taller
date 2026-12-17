@@ -1,10 +1,18 @@
-# Manda al celular (ntfy) cada reel con su texto y el botón "Aprobar para <página>".
+# Manda al celular (ntfy) cada reel con su texto.
+# 17-dic-2026 (pedido de Jhossep): antes de avisar, la fábrica revisa el reel (revisar_reel.py). Si no pasa, NO se publica y
+# llega un aviso con el motivo. Si pasa, llega con el botón Rechazar: si nadie lo toca en 2 horas, se publica solo en el
+# siguiente horario (lo hace publicar.py al recoger). AUTO_PUBLICAR=no vuelve al modo viejo (solo botón Aprobar).
 # Uso: python3 motor/avisar.py <carpeta con mp4 y txt> clave1 clave2 ...   (necesita NTFY_TEMA)
 import json, os, subprocess, sys, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 CARP, CLAVES = sys.argv[1], sys.argv[2:]
 TEMA = os.environ["NTFY_TEMA"]
+AUTO = os.environ.get("AUTO_PUBLICAR", "si") != "no"
+from revisar_reel import revisar
+
+def ntfy_simple(titulo, texto, tema=None):
+    urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{tema or TEMA}", texto.encode(), {"Title": titulo}), timeout=30)
 NOMBRES = {"nivelpro": "Nivel Pro y Colombia game pass Ultimate", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "errocode": "Errocode (Facebook e Instagram)"}
 
 def leer(f, defecto=""):
@@ -21,6 +29,19 @@ for k in CLAVES:
     titulo = f"Para {n}: {k}"
     acciones = [{"action": "http", "label": f"Aprobar para {n}", "url": f"https://ntfy.sh/{TEMA}-ok",
                  "method": "POST", "body": f"{k} {ficha}", "clear": True}]
+    if AUTO:
+        malos, datos = revisar(video, leer(k + "_pagina.txt", "nivelpro"), leer(k + "_publicacion.txt")) if video else (["no encontré el video"], {})
+        print("Revisión", k, datos, malos or "OK")
+        if malos:
+            ntfy_simple(f"No pasó la revisión: {k}", f"Este reel para {n} NO se va a publicar porque: " + "; ".join(malos) +
+                        ".\nNo tienes que hacer nada: la fábrica sigue con los demás. Pásale este aviso a Claude si se repite.")
+            print("NO PASÓ, no se publica:", k); continue
+        texto = texto.replace("si tocas Aprobar, sale", "pasó la revisión y sale")
+        texto += (f"\n\n✅ Revisado: dura {datos.get('segundos')} s, voz al volumen de redes y con subtítulos."
+                  "\n⏳ Si en 2 horas no tocas RECHAZAR, se publica sola en su horario. 'Publicar' la deja lista sin esperar.")
+        acciones = [{"action": "http", "label": "Rechazar", "url": f"https://ntfy.sh/{TEMA}-no", "method": "POST", "body": f"{k} {ficha}", "clear": True},
+                    {"action": "http", "label": "Publicar", "url": f"https://ntfy.sh/{TEMA}-ok", "method": "POST", "body": f"{k} {ficha}", "clear": True}]
+        ntfy_simple("auto", f"{k} {ficha}", f"{TEMA}-auto")  # empieza a contar las 2 horas (lo lee publicar.py)
     # Un solo aviso con el VIDEO adjunto + el botón Aprobar, para verlo antes de decidir (el adjunto dura ~3 h en ntfy).
     ok = False
     vista = f"/tmp/{k}_vista.mp4"  # copia chica (~2 MB) para el celular: ntfy rechaza (413) cuando se pasa del cupo de adjuntos
@@ -33,7 +54,7 @@ for k in CLAVES:
     rel = leer(k + "_release.txt").split()
     if len(rel) == 2: texto += f"\nCalidad completa (se descarga): https://github.com/{repo}/releases/download/{rel[0]}/{rel[1]}"
     if os.path.exists(video) and os.path.getsize(video) < 15_000_000:
-        q = urllib.parse.urlencode({"title": titulo, "message": texto + "\n\n▶ Toca el video para verlo antes de aprobar.",
+        q = urllib.parse.urlencode({"title": titulo, "message": texto + "\n\n▶ Toca el video para verlo.",
                                     "actions": json.dumps(acciones), "filename": k + ".mp4"})
         r = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-T", video, f"https://ntfy.sh/{TEMA}?{q}"],
                            capture_output=True, text=True)

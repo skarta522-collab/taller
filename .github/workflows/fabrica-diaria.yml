@@ -3,34 +3,59 @@ name: Fabrica de reels - corrida diaria (taller)
 # 1) despensa: Gemini deja guiones escritos (plan B si después falla)
 # 2) piloto: reels de Nivel Pro y Game pass bogota (con trucos)
 # 3) errocode: 1 reel   4) kratox: 3 reels
-# Cada parte corre aunque la anterior falle. Nada se publica sin el botón Aprobar.
+# Cada parte corre aunque la anterior falle. Nada se publica sin pasar la revisión (y él puede Rechazar).
 on:
   schedule:
     - cron: "20 8 * * *"
+    - cron: "57 8 * * *"   # respaldo: solo arma si la principal no arrancó
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency: taller-fabrica
 jobs:
+  revisar:
+    # 17-dic: respaldo. Si el horario principal no arrancó (GitHub a veces se salta corridas programadas),
+    # el segundo horario la lanza; si ya arrancó, sale en segundos sin armar nada (no duplica reels).
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: { actions: read }
+    outputs:
+      hacer: ${{ steps.v.outputs.hacer }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hacer=si
+          if [ "${{ github.event.schedule }}" = "57 8 * * *" ]; then
+            hoy=$(date -u +%Y-%m-%d)
+            n=$(gh api "repos/${{ github.repository }}/actions/workflows/fabrica-diaria.yml/runs?created=$hoy&per_page=20" \
+                --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.conclusion != \"cancelled\" and .conclusion != \"skipped\" and .conclusion != \"startup_failure\")] | length")
+            if [ "$n" -gt 0 ]; then hacer=no; echo "La tanda de hoy ya arrancó: no hago nada."; else echo "La tanda de hoy no arrancó: la lanzo ahora."; fi
+          fi
+          echo "hacer=$hacer" >> "$GITHUB_OUTPUT"
   despensa:
+    needs: revisar
+    if: needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: despensa, cantidad: "8" }
     secrets: inherit
   piloto:
-    needs: despensa
-    if: always()
+    needs: [revisar, despensa]
+    if: always() && needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: piloto, cantidad: "6" }
     secrets: inherit
   errocode:
-    needs: piloto
-    if: always()
+    needs: [revisar, piloto]
+    if: always() && needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: errocode, cantidad: "1" }
     secrets: inherit
   kratox:
-    needs: errocode
-    if: always()
+    needs: [revisar, errocode]
+    if: always() && needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: kratox, cantidad: "3" }
     secrets: inherit

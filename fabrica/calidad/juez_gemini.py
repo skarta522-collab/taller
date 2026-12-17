@@ -4,7 +4,7 @@
 # Lo que dice Gemini es una OPINIÓN para revisar: Claude la revisa antes de usarla.
 import argparse, json, os, sys, time, urllib.error, urllib.request
 
-CLAVE = os.environ.get("GEMINI_API_KEY", "").strip()
+CLAVE = os.environ.get("GEMINI_API_KEY", "").strip()  # el juez usa la llave 1; si falla, solo avisa (el reel sigue)
 MODELO = os.environ.get("GEMINI_MODELO", "")  # vacío = elegir solo el Flash más nuevo disponible
 API = "https://generativelanguage.googleapis.com"
 
