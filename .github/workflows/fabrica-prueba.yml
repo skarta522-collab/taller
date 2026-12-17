@@ -18,6 +18,10 @@ on:
         description: "Fondo: vacío (lo decide la fábrica), musica o trailer"
         required: false
         default: ""
+      pagina:
+        description: "Página (vacío = rotación normal). nivelpro o kratox hacen trucos"
+        required: false
+        default: ""
       voz:
         description: "Narrador: vacío (lo decide la fábrica), dalia, salome o gonzalo"
         required: false
@@ -77,6 +81,7 @@ jobs:
           FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
           FORZAR_SONIDO: ${{ inputs.sonido }}
           FORZAR_VOZ: ${{ inputs.voz }}
+          PAGINAS_ROTACION: ${{ inputs.pagina || 'nivelpro,gamepassbogota,kratox' }}
           TRABAJO: ${{ inputs.trabajo }}
         run: |
           # con un gancho a probar, Gemini escribe uno nuevo (no se usan los guiones guardados; nada de esto se sube a la fábrica)
