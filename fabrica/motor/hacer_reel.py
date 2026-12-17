@@ -124,6 +124,34 @@ def main():
           f"[a][b][c][d][k1v][k2v][k3v][r]amix=inputs=8:normalize=0:duration=longest,apad,atrim=end={total:.3f},alimiter=limit=0.9[o]")
     run(cmd + ["-filter_complex", fc, "-map", "[o]", "-ac", "2", "-ar", "44100", f"mus_{k}.wav"])
 
+    # 4b) 17-dic: imágenes del truco (objeto, carro, lugar o mapa, de la wiki): una mientras se explica y el resto en la
+    # revelación, para que el truco SE VEA y no quede solo el tráiler. Si una imagen no baja, se sigue con las demás.
+    fotos = []
+    for i, u in enumerate(C.get("imagenes", [])[:4]):
+        try:
+            urllib.request.urlretrieve(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}).full_url, f"foto{i}_raw")
+            run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", f"foto{i}_raw", "-vf",
+                 "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
+            fotos.append(f"foto{i}.png")
+        except Exception as e:  # noqa: BLE001
+            print("No bajó la imagen del truco", i, str(e)[:80])
+    if C.get("imagenes") and not fotos and C.get("tipo") == "truco":
+        raise SystemExit("Truco sin imágenes del truco (no bajó ninguna): no lo hago para no mostrar solo el tráiler.")
+    if fotos:
+        ocupado = [(x["start"], x["end"]) for x in inserts]
+        libre = lambda a, b: all(b <= s0 or a >= e0 for s0, e0 in ocupado)
+        ventanas = []
+        a0, b0 = hook + 1.0, rev - 0.6
+        if len(fotos) > 1 and b0 - a0 >= 3.0: ventanas.append((a0 + (b0 - a0) * 0.45, min(b0, a0 + (b0 - a0) * 0.45 + 3.5)))
+        resto = fotos[len(ventanas):]
+        paso = max(2.2, (close - rev) / max(1, len(resto)))
+        for j in range(len(resto)):
+            a = rev + j * paso
+            if a + 1.5 < close: ventanas.append((a, min(close, a + paso - 0.2)))
+        for f, (a, b) in zip(fotos, ventanas):
+            if libre(a, b): inserts.append({"img": f, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
+        print("Imágenes del truco en pantalla:", sum(1 for x in inserts if x["img"].startswith("foto")))
+
     # 5) cortes al ritmo
     T = C.get("momentos") or momentos_auto(dur(src))  # segundos del video fuente
     def fill(t0, t1, step, srcs):

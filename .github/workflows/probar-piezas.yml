@@ -1,0 +1,37 @@
+name: Probar piezas de la fabrica (llave 2 de Gemini e imagenes de trucos)
+# Prueba corta y gratis: 1) que la fábrica cambie a la llave 2 de Gemini cuando la 1 falla
+# (se le da a propósito una llave 1 inválida; solo 1 pregunta pequeña a la llave 2);
+# 2) que encuentre imágenes del truco en la wiki de jugadores. No publica nada ni escribe en ningún lado.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+      - name: Llave 2 de Gemini
+        env:
+          GEMINI_API_KEY: llave-invalida-a-proposito
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+        run: |
+          [ -n "$GEMINI_API_KEY_2" ] || { echo "Falta el secreto GEMINI_API_KEY_2."; exit 1; }
+          cd fabrica/motor && python3 -c '
+          from piloto import gemini
+          r = gemini("Devuelve SOLO este JSON: {\"ok\": true}")
+          print("Respuesta:", r)
+          assert r and r.get("ok") is True, "la llave 2 no respondió"
+          print("OK: con la llave 1 mala, la fábrica siguió con la llave 2.")'
+      - name: Imagenes del truco en la wiki
+        run: |
+          cd fabrica/motor && python3 -c '
+          from piloto import wiki_texto, imagenes_wiki
+          for wiki, buscar, pal in [("forza.fandom.com", "Warthog Forza Horizon 5", ["Warthog", "Halo"]),
+                                    ("gta.fandom.com", "Ghost Peds Grand Theft Auto V", ["ghost", "Mount Gordo"])]:
+              w = wiki_texto(wiki, buscar, pal)
+              print(wiki, "->", w[0] if w else None)
+              if w:
+                  imgs = imagenes_wiki(wiki, w[0], pal + [buscar])
+                  print(len(imgs), "imágenes:"); [print("  ", u) for u in imgs]'

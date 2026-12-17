@@ -219,6 +219,33 @@ def wiki_texto(wiki, buscar, palabras):
             c = max(0, min(hits) - 600); return r["title"], txt[c:c + 3500]
     return None
 
+def imagenes_wiki(wiki, titulo, palabras, maximo=4):
+    """17-dic: el truco tiene que VERSE (el objeto, el carro, el lugar o el mapa), no solo el tráiler.
+    Devuelve las imágenes propias del artículo de la wiki que habla del truco (URLs de 720 px), las que más
+    se parecen al truco primero. Lista vacía si el artículo no trae imágenes útiles."""
+    import urllib.parse
+    wiki = re.sub(r"^https?://|/.*$", "", wiki.strip())
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.fandom\.com", wiki): return []
+    api = f"https://{wiki}/api.php?format=json&"
+    nombres = _web(api + "action=parse&prop=images&page=" + urllib.parse.quote(titulo)).get("parse", {}).get("images", [])
+    malos = re.compile(r"icon|logo|badge|flag|button|placeholder|rarity|star|signature|avatar|banner|wordmark|\.(svg|gif|webm|ogg|ogv|mp3)$", re.I)
+    nombres = [n for n in nombres if not malos.search(n)]
+    claves = [w.lower() for p in palabras for w in re.findall(r"[A-Za-z0-9]{3,}", p or "")]
+    lugar = re.compile(r"map|location|loc\b|ubicaci|where|spawn|chest|barn|hidden|secret", re.I)
+    def puntos(n):
+        b = n.lower(); return sum(2 for c in claves if c in b) + (3 if lugar.search(b) else 0)
+    especifico = len(nombres) <= 12  # artículo de una sola cosa: todas sus imágenes sirven
+    elegidas = sorted([n for n in nombres if especifico or puntos(n) > 0], key=puntos, reverse=True)[:10]
+    if not elegidas: return []
+    info = _web(api + "action=query&prop=imageinfo&iiprop=url|size&iiurlwidth=720&titles="
+                + urllib.parse.quote("|".join("File:" + n for n in elegidas))).get("query", {}).get("pages", {})
+    por = {}
+    for pg in info.values():
+        for ii in pg.get("imageinfo", []):
+            if ii.get("width", 0) >= 400 and ii.get("height", 0) >= 220 and ii.get("width", 0) / max(1, ii.get("height", 1)) < 3.2:
+                por[pg.get("title", "").split(":", 1)[-1].replace(" ", "_")] = ii.get("thumburl") or ii.get("url")
+    return [por[n.replace(" ", "_")] for n in elegidas if n.replace(" ", "_") in por][:maximo]
+
 def guia_steam(appid, buscar, palabras):
     """Guía de jugadores en Steam que hable del truco: devuelve (título, autor) o None."""
     import urllib.parse, html as H
@@ -248,6 +275,10 @@ def nuevo_truco(temas, hechos):
             try: w = wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Wiki no respondió:", str(e)[:100]); w = None  # noqa: BLE001
             if not w: print("No confirmado en la wiki:", g, "-", c.get("truco")); continue
+            try: imgs = imagenes_wiki(p.get("wiki", ""), w[0], c.get("palabras", []) + [c.get("buscar", "")])
+            except Exception as e: print("Imágenes de la wiki no respondieron:", str(e)[:100]); imgs = []  # noqa: BLE001
+            if len(imgs) < 2:  # 17-dic: sin imágenes del truco no se hace (solo tráiler no muestra el truco); se elige otro
+                print("Sin imágenes del truco en la wiki (", len(imgs), "): lo salto y busco otro:", c.get("truco")); continue
             try: gs = guia_steam(appid, c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Guías de Steam no respondieron:", str(e)[:100]); gs = None  # noqa: BLE001
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
@@ -258,7 +289,7 @@ def nuevo_truco(temas, hechos):
                  "tema": c.get("truco", ""), "guarda": r.get("guarda") or "este truco",
                  "notas": f"{r['pasos']} Resultado: {r.get('resultado', '')} Plataformas: {r.get('plataformas', '')}"
                           f" (Confirmado en: {'; '.join(fuentes)}.)",
-                 "credito": credito, "video": video, "fuentes": fuentes, "auto_truco": True,
+                 "credito": credito, "video": video, "fuentes": fuentes, "auto_truco": True, "imagenes": imgs,
                  "musica": random.choice(["aventura", "suspenso"])}  # variar la música entre trucos
             if t["clave"] in hechos or any(x["clave"] == t["clave"] for x in temas): continue
             temas.insert(0, t); json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)
@@ -294,7 +325,9 @@ def guion_desde_tema(pagina="nivelpro"):
         except Exception as e:  # noqa: BLE001
             print("No pude buscar temas nuevos:", str(e)[:120])
     quiere_truco = pagina in TRUCOS_PAGINAS
-    if quiere_truco and not any(t.get("tipo") == "truco" and t.get("video") and t["clave"] not in hechos for t in temas):
+    # 17-dic: un truco solo sirve si muestra el truco (imágenes de la wiki, mapa, momentos o gameplay propio), no solo el tráiler
+    muestra = lambda t: t.get("tipo") != "truco" or not t.get("auto_truco") or t.get("imagenes") or t.get("mapa") or t.get("momentos")
+    if quiere_truco and not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and t["clave"] not in hechos for t in temas):
         try: nuevo_truco(temas, hechos)
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
     temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
@@ -304,6 +337,7 @@ def guion_desde_tema(pagina="nivelpro"):
     _hechos_hoy[0] += 1
     for t in temas:
         if t["clave"] in hechos or not t.get("video"): continue
+        if not muestra(t): print("Truco sin imágenes del truco, lo salto:", t["clave"]); continue
         for intento in range(3):
             reglas = (REGLAS_HISTORIA if t.get("tipo") == "historia" else REGLAS).replace(CIERRE_VOZ, P["voz_cierre"])
             reglas = reglas.replace("QUE_GUARDAR", t.get("guarda", "este truco")).replace("GANCHOS_RECIENTES", ganchos_recientes())
@@ -333,6 +367,8 @@ def guion_desde_tema(pagina="nivelpro"):
         if t.get("tipo") == "truco" and t.get("credito") and t["credito"].split()[0] not in C["publicacion"]:
             C["publicacion"] += "\nTruco: " + t["credito"]  # crédito al jugador siempre
         if t.get("mapa"): C["mapa"] = t["mapa"]
+        if t.get("imagenes"): C["imagenes"] = t["imagenes"]
+        if t.get("momentos"): C["momentos"] = t["momentos"]
         if exp:
             C["experimento"] = exp
             if exp == "musica_suspenso": C["musica"] = "suspenso"
