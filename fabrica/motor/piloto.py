@@ -8,6 +8,7 @@ import json, os, sys, glob, re, shutil, subprocess, time, http.client, urllib.er
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLA, HECHOS, TEMAS = (os.path.join(RAIZ, x) for x in ("reels/cola", "reels/hechos", "temas/temas.json"))
+RESERVA = os.path.join(RAIZ, "reels", "reserva")  # 17-dic: guiones escritos por Claude que solo se usan si Gemini falla y la cola está vacía
 
 REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 35 a 50 segundos,
 narrado por una voz femenina mexicana, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
@@ -323,6 +324,31 @@ def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")
     except Exception: return None  # noqa: BLE001
 
+def completar(f):
+    """Los guiones escritos a mano (Claude) traen el juego pero no el video ni el cierre: se completan aquí, sin Gemini.
+    Devuelve False si no hay video para ese juego (el guion se queda para otro día)."""
+    C = json.load(open(f))
+    P = PAGINAS.get(C.get("pagina", "nivelpro"), PAGINAS["nivelpro"])
+    cambio = False
+    if not C.get("video") and C.get("juego"):
+        sys.path.insert(0, os.path.join(RAIZ, "motor"))
+        import temas_auto
+        C["video"] = temas_auto.video_de(C["juego"])[0]; cambio = True
+        if not C["video"]: print("Sin video para", C["juego"], ": este guion espera."); return False
+    for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "dalia"), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
+        if not C.get(k): C[k] = v; cambio = True
+    if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
+    return True
+
+def de_reserva(pagina):
+    """Plan C (17-dic): Gemini falló y no hay guiones en la cola: pasa a la cola uno de la reserva (primero los de esta página)."""
+    r = sorted(glob.glob(os.path.join(RESERVA, "*.json")))
+    r = [x for x in r if pagina_de_guion(x) == pagina] or r
+    if not r: return None
+    os.makedirs(COLA, exist_ok=True)
+    f = os.path.join(COLA, os.path.basename(r[0])); shutil.move(r[0], f)
+    print("Uso un guion de la reserva:", os.path.basename(f)); return f
+
 def uno(pagina="nivelpro"):
     pendientes = sorted(glob.glob(os.path.join(COLA, "*.json")))
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
@@ -332,10 +358,18 @@ def uno(pagina="nivelpro"):
     else:
         try: f = guion_desde_tema(pagina)
         except Exception as e:  # noqa: BLE001
-            if not pendientes: raise
-            print("Gemini falló (", type(e).__name__, "): uso un guion de la despensa."); f = pendientes[0]
+            if pendientes:
+                print("Gemini falló (", type(e).__name__, "): uso un guion de la despensa."); f = pendientes[0]
+            else:
+                f = de_reserva(pagina)
+                if not f: raise
         if not f and pendientes: f = pendientes[0]
+        if not f: f = de_reserva(pagina)
     if not f: return None
+    if not completar(f):
+        otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and completar(x)]
+        if not otros: return None
+        f = otros[0]
     C = json.load(open(f))
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
         r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
@@ -355,6 +389,11 @@ def despensa(n):
     deja en reels/cola/. Las corridas que arman reels usan primero esos guiones, así un día con Gemini caído
     o sin cupo igual salen reels."""
     escritos, fallas = [], 0
+    ya = len(glob.glob(os.path.join(COLA, "*.json")))
+    if ya >= 2 * n:  # 17-dic: si la cola ya tiene guiones de sobra (p. ej. los escritos por Claude), no gastar Gemini
+        print("DESPENSA llena:", ya, "guiones en la cola; hoy no gasto Gemini.")
+        with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o: o.write("guiones=0\n")
+        return
     for i in range(n + 3):
         if len(escritos) >= n or fallas >= 2: break
         pag = ROTACION[i % len(ROTACION)]
