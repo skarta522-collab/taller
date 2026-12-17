@@ -1,0 +1,162 @@
+# Fábrica de reels Nivel Pro.
+# Uso: python3 motor/hacer_reel.py reels/mi_reel.json   ->  salida/<clave>.mp4
+# Todo lo que cambia de un reel a otro va en el archivo .json (ver reels/LEEME.md).
+import json, sys, os, re, subprocess, asyncio, shutil, urllib.request
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MUS = os.path.join(RAIZ, "musica")
+MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inicio, duración de un pulso
+    "aventura": ["aventura.mp3", 20.02, 0.444],
+    "suspenso": ["suspenso.mp3", 20.32, 0.638],
+}
+VOCES = {"dalia": ["es-MX-DaliaNeural", "-10%", "-10Hz"],
+         "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"]}
+CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
+                  "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
+
+def run(cmd): subprocess.run(cmd, check=True)
+def dur(f): return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
+
+def momentos_auto(d):
+    """Si el guion no marca los momentos, reparte el video fuente: gancho a 1/3, recorrido por todo,
+    revelación en el último tercio y final cerca del cierre."""
+    p = lambda f: round(max(0.3, min(d - 2.0, d * f)), 2)
+    return {"gancho": p(0.33), "recorrido": [p(i / 12) for i in range(12)],
+            "revelacion": [p(0.70), p(0.75), p(0.80), p(0.85)], "final": [p(0.88), p(0.92), p(0.60)]}
+
+def bajar_video(url, destino):
+    if os.path.exists(destino): return
+    if os.path.exists(os.path.join(RAIZ, url)):
+        shutil.copy(os.path.join(RAIZ, url), destino); return
+    if url.lower().split("?")[0].endswith((".mp4", ".mov", ".webm")):
+        urllib.request.urlretrieve(url, destino); return
+    # enlaces de X / TikTok / otras redes: yt-dlp, sin cuentas ni cookies
+    run(["yt-dlp", "-q", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", destino, url])
+
+async def voz(texto, nombre, salida, palabras):
+    import edge_tts
+    v, rate, pitch = VOCES.get(nombre, VOCES["dalia"])
+    c = edge_tts.Communicate(texto, v, rate=rate, pitch=pitch, boundary="WordBoundary")
+    W = []
+    with open(salida, "wb") as f:
+        async for ch in c.stream():
+            if ch["type"] == "audio": f.write(ch["data"])
+            elif ch["type"] == "WordBoundary":
+                s = ch["offset"] / 1e7; W.append([ch["text"], round(s, 2), round(s + ch["duration"] / 1e7, 2)])
+    json.dump(W, open(palabras, "w"), ensure_ascii=False)
+
+def main():
+    C = json.load(open(sys.argv[1]))
+    k = C["clave"]
+    trabajo = os.path.join(RAIZ, "trabajo", k); os.makedirs(trabajo, exist_ok=True)
+    os.makedirs(os.path.join(RAIZ, "salida"), exist_ok=True)
+    os.chdir(trabajo)
+    for f in os.listdir(MUS):
+        if not os.path.exists(f): os.symlink(os.path.join(MUS, f), f)
+    LOGO = C.get("logo", "logo_np.png")  # vacio.png = sin logo (páginas que no son Nivel Pro)
+    shutil.copy(os.path.join(RAIZ, "assets", LOGO), LOGO)
+
+    # 1) video fuente
+    src = "fuente.mp4"; bajar_video(C["video"], src)
+    # 1b) mejorador de imagen: si el clip llega pequeño o borroso lo agranda y le da nitidez (si está bien, no lo toca)
+    if C.get("mejorar", True):
+        run(["python3", os.path.join(RAIZ, "calidad", "mejorar_clip.py"), src, "fuente_mejor.mp4"]); src = "fuente_mejor.mp4"
+
+    # 2) voz gratis (edge-tts) + realce
+    asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
+         "lowshelf=g=3:f=180,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,volume=1.3", f"vo_{k}_fx.mp3"])
+    W = json.load(open(f"vo_{k}_words.json"))
+
+    def wt(word, n=1):
+        if isinstance(word, list): word, n = word
+        c = 0
+        for w in W:
+            if w[0].strip("¿?¡!.,:;…") == word:
+                c += 1
+                if c == n: return w[1] + 0.4
+        raise SystemExit(f"La palabra '{word}' (vez {n}) no está en el texto narrado.")
+
+    # 3) mapa opcional
+    inserts = []
+    m = C.get("mapa")
+    if m:
+        img = "mapa.png"
+        if m.get("imagen_lista"):
+            shutil.copy(os.path.join(RAIZ, m["imagen_lista"]), img)
+        else:
+            base = os.path.join(RAIZ, m["base"])
+            run(["python3", os.path.join(RAIZ, "motor", "mapa.py"), base, img, *map(str, m["recorte"] + m["marca"])])
+        inserts.append({"img": img, "start": wt(m["desde"]), "end": wt(m["hasta"]), "y": m.get("y", 300), "w": m.get("ancho", 680)})
+
+    # 4) música que cambia en el momento exacto
+    vo = f"vo_{k}_fx.mp3"; vod = dur(vo); princ = vod + 0.8; total = princ + 4.5
+    sin_guarda = False
+    try:
+        hook = wt(C.get("palabra_guarda", "Guarda")) - 0.2
+    except SystemExit:
+        if "palabra_guarda" in C: raise
+        # los reels de historia no dicen "Guarda este video": la música cambia al terminar la primera frase
+        n = len(re.split(r"(?<=[.?!…])\s+", C["texto"].strip())[0].split())
+        hook = (W[n][1] if n < len(W) else 3.0) - 0.2; sin_guarda = True
+    rev = wt(C["palabra_revelacion"]) + C.get("ajuste_revelacion", 0)
+    if sin_guarda:
+        hook = max(1.0, min(hook, rev - 2.0))
+        print(f"Sin 'Guarda': la música cambia al final de la primera frase ({hook:.1f} s).")
+    close = wt(C.get("palabra_cierre", "Juega")) - 0.3
+    if C.get("musica", "aventura") not in MUSICAS:  # música sin pulso medido: usar la de aventura en vez de caerse
+        print("Música", C["musica"], "sin pulso medido: uso aventura."); C["musica"] = "aventura"
+    B = MUSICAS[C.get("musica", "aventura")]; vol0 = C.get("volumen_musica", 0.22 if C.get("musica", "aventura") == "aventura" else 0.20)
+    bl = rev - 0.8 - hook; rl = princ - rev; ms = lambda t: int(t * 1000)
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y",
+           "-ss", "20.17", "-t", f"{hook:.3f}", "-i", "burnt.mp3",
+           "-ss", str(B[1]), "-t", f"{bl:.3f}", "-i", B[0],
+           "-ss", "30.456", "-t", f"{rl:.3f}", "-i", "burnt.mp3",
+           "-ss", "10.525", "-t", f"{total - princ:.3f}", "-i", "titans.mp3",
+           "-f", "lavfi", "-t", "1.6", "-i", "aevalsrc='0.9*sin(2*PI*(55-25*t)*t)*exp(-3*t)':s=44100",
+           "-f", "lavfi", "-t", "1.4", "-i", "anoisesrc=d=1.4:c=pink:r=44100:a=0.5"]
+    fc = (f"[0:a]aresample=44100,volume=0.30,afade=t=out:st={hook - 0.3:.3f}:d=0.3[a];"
+          f"[1:a]aresample=44100,volume='{vol0}+0.10*t/{bl:.3f}':eval=frame,afade=t=out:st={bl - 0.15:.3f}:d=0.15,adelay={ms(hook)}|{ms(hook)}[b];"
+          f"[2:a]aresample=44100,volume='if(lt(t,2.8),0.34,if(lt(t,{close - rev:.3f}),0.21,0.12))':eval=frame,afade=t=out:st={rl - 0.3:.3f}:d=0.3,adelay={ms(rev)}|{ms(rev)}[c];"
+          f"[3:a]aresample=44100,volume=0.42,afade=t=in:d=0.05,adelay={ms(princ)}|{ms(princ)}[d];"
+          f"[4:a]asplit=3[k1][k2][k3];[k1]volume=0.9[k1v];[k2]volume=1.1,adelay={ms(rev)}|{ms(rev)}[k2v];[k3]volume=0.7,adelay={ms(princ)}|{ms(princ)}[k3v];"
+          f"[5:a]highpass=f=400,volume='0.05+0.5*t/1.4':eval=frame,adelay={ms(rev - 2.2)}|{ms(rev - 2.2)}[r];"
+          f"[a][b][c][d][k1v][k2v][k3v][r]amix=inputs=8:normalize=0:duration=longest,apad,atrim=end={total:.3f},alimiter=limit=0.9[o]")
+    run(cmd + ["-filter_complex", fc, "-map", "[o]", "-ac", "2", "-ar", "44100", f"mus_{k}.wav"])
+
+    # 5) cortes al ritmo
+    T = C.get("momentos") or momentos_auto(dur(src))  # segundos del video fuente
+    def fill(t0, t1, step, srcs):
+        out = []; t = t0; i = 0
+        while t < t1 - 0.05:
+            d = min(step, t1 - t); out.append([src, srcs[i % len(srcs)], round(d, 3)]); t += d; i += 1
+        return out
+    clips = [[src, T["gancho"], round(hook, 3)]] + fill(hook, rev, B[2] * 4, T["recorrido"]) + \
+            fill(rev, close, 1.714, T["revelacion"]) + fill(close, princ, 3.43, T["final"])
+
+    def tarjeta(c):
+        fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
+        return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 960)]
+    S = {"key": k, "vo": vo, "words": f"vo_{k}_words.json", "logo": LOGO, "logo_w": 520, "bed": C.get("sonido_juego", 0.2),
+         "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"),
+         "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRE_DEFECTO),
+         "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
+         "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])]}
+    json.dump(S, open(f"s_{k}.json", "w"), ensure_ascii=False)
+    salida = os.path.join(RAIZ, "salida", f"{k}.mp4")
+    run(["python3", os.path.join(RAIZ, "motor", "render.py"), f"s_{k}.json", salida])
+    # copia liviana (< 7 MB) para Drive / WhatsApp
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", salida, "-c:v", "libx264", "-b:v", "1050k", "-maxrate", "1300k",
+         "-bufsize", "2000k", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", os.path.join(RAIZ, "salida", f"{k}_liviano.mp4")])
+    # 7) revisor automático: cortes negros, sonido, voz sobre la música y letras tapadas por los botones
+    subprocess.run(["python3", os.path.join(RAIZ, "calidad", "revisar_reel.py"), salida, "--trabajo", trabajo])
+    # 8) juez con Gemini (gratis): nota 1-10 e ideas. Solo corre si existe el secreto GEMINI_API_KEY.
+    try:  # máximo 90 s (JUEZ_SEGUNDOS): si Gemini tarda, el reel sale igual (cuida los minutos gratis de GitHub)
+        subprocess.run(["python3", os.path.join(RAIZ, "calidad", "juez_gemini.py"), salida, "--reel", os.path.abspath(sys.argv[1])
+                        if os.path.isabs(sys.argv[1]) else os.path.join(RAIZ, sys.argv[1])], timeout=int(os.environ.get("JUEZ_SEGUNDOS", "90")))
+    except subprocess.TimeoutExpired:
+        print("Juez sin respuesta (se pasó del tiempo): el reel sale igual.")
+    print("LISTO", salida, round(total, 1), "s")
+
+if __name__ == "__main__":
+    main()

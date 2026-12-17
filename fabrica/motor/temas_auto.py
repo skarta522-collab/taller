@@ -1,0 +1,163 @@
+"""Rellena temas/temas.json cuando se acaban los temas con video (sin Claude, gratis).
+Toma los juegos que llegan o llegaron hace poco a Game Pass y, para cada uno, busca su tráiler oficial
+(catálogo de Microsoft; si no hay, la tienda de Steam) y su descripción oficial. Crea temas de tipo
+"historia" (relato narrado sobre la cinemática). Solo usa datos de esas fuentes oficiales.
+Uso: python3 motor/temas_auto.py [cuantos]   → agrega hasta 'cuantos' temas nuevos (por defecto 6)."""
+import html, json, os, re, sys, urllib.parse, urllib.request
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TEMAS = os.path.join(RAIZ, "temas", "temas.json")
+HECHOS = os.path.join(RAIZ, "reels", "hechos")
+UA = {"User-Agent": "Mozilla/5.0 (fabrica de reels)"}
+LISTAS = ["f13cf6b4-57e6-4459-89df-6aec18cf0538", "095bda36-f5cd-43f2-9ee1-0a72f371fb96"]  # agregados hace poco, próximamente
+
+
+def bajar(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40) as r:
+        return json.loads(r.read())
+
+
+def limpio(t, n=900):
+    t = re.sub(r"<[^>]+>", " ", html.unescape(t or ""))
+    return re.sub(r"\s+", " ", t).strip()[:n]
+
+
+def clave_de(nombre):
+    t = nombre.lower()
+    for a, b in zip("áéíóúñü", "aeiounu"): t = t.replace(a, b)
+    return "hist_" + re.sub(r"[^a-z0-9]+", "_", t).strip("_")[:40]
+
+
+def video_microsoft(lp):
+    vids = lp.get("Videos") or []
+    vids.sort(key=lambda v: (v.get("VideoPurpose") not in ("HeroTrailer", "Trailer"), -(v.get("Height") or 0)))
+    for v in vids:
+        u = v.get("Uri") or ""
+        if u.startswith("//"): u = "https:" + u
+        if u.startswith("http"): return u
+    return ""
+
+
+def steam(nombre, con_resenas=False):
+    """Tráiler y descripción en Steam (respaldo). Con con_resenas=True devuelve también cuántas reseñas tiene (fama)."""
+    try:
+        r = bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(nombre))
+        it = (r.get("items") or [None])[0]
+        if not it: return ("", "", 0) if con_resenas else ("", "")
+        d = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={it['id']}")[str(it["id"])]["data"]
+        if con_resenas:
+            v, n = steam_video(d)
+            return v, n, (d.get("recommendations") or {}).get("total", 0)
+        return steam_video(d)
+    except Exception as e:  # noqa: BLE001
+        print("Steam no respondió para", nombre, str(e)[:80])
+    return ("", "", 0) if con_resenas else ("", "")
+
+
+def steam_video(d):
+    try:
+        for m in d.get("movies") or []:
+            for k in ("mp4", "webm"):
+                u = (m.get(k) or {}).get("max") or (m.get(k) or {}).get("480")
+                if u: return u.replace("http://", "https://"), limpio(d.get("short_description"))
+            for k in ("hls_h264", "dash_h264"):
+                if m.get(k): return m[k], limpio(d.get("short_description"))
+    except Exception:  # noqa: BLE001
+        pass
+    return "", ""
+
+
+# Juegos grandes que no están en Steam: su tráiler sale de la tienda Xbox (id del producto en xbox.com).
+XBOX_IDS = {"Grand Theft Auto VI": "9NL3WWNZLZZN"}
+
+
+def video_xbox(nombre):
+    """Tráiler y descripción desde la tienda Xbox, para juegos que no están en Steam."""
+    if nombre not in XBOX_IDS: return "", ""
+    try:
+        p = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + XBOX_IDS[nombre]
+                  + "&market=CO&languages=es-co,es-mx,en-us")["Products"][0]
+        lp = (p.get("LocalizedProperties") or [{}])[0]
+        return video_microsoft(lp), limpio(lp.get("ProductDescription") or lp.get("ShortDescription"))
+    except Exception as e:  # noqa: BLE001
+        print("Tienda Xbox no respondió para", nombre, str(e)[:80]); return "", ""
+
+
+def video_de(nombre, con_resenas=False):
+    """Juegos de XBOX_IDS: tienda Xbox (la búsqueda de Steam devolvería otro juego, ej. GTA V). Los demás: Steam."""
+    if nombre not in XBOX_IDS: return steam(nombre, con_resenas)
+    v, n = video_xbox(nombre)
+    return (v, n, 10 ** 6) if con_resenas else (v, n)
+
+
+GRANDES = os.path.join(RAIZ, "temas", "juegos_grandes.txt")
+MIN_RESENAS = 20000  # un juego de la lista de novedades solo entra si es conocido (reseñas en Steam o calificaciones en Xbox)
+
+
+def fama_xbox(p):
+    try: return max((u.get("RatingCount") or 0) for u in p["MarketProperties"][0]["UsageData"])
+    except Exception: return 0  # noqa: BLE001
+
+
+def tema(nombre, video, notas, credito):
+    return {"clave": clave_de(nombre), "juego": nombre, "tipo": "historia", "tema": f"La historia de {nombre}",
+            "notas": notas + " (Fuente: descripción oficial del juego.)", "credito": credito, "video": video,
+            "musica": "aventura", "auto": True}
+
+
+def main():
+    cuantos = int(sys.argv[1]) if len(sys.argv) > 1 else 6
+    temas = json.load(open(TEMAS)) if os.path.exists(TEMAS) else []
+    usados = {t["clave"] for t in temas} | {os.path.basename(f).split(".")[0] for f in os.listdir(HECHOS)} if os.path.isdir(HECHOS) else {t["clave"] for t in temas}
+    # Pedido del dueño: los juegos grandes y conocidos van PRIMERO. Se sacan de la cola los temas automáticos
+    # aún sin hacer que no sean de la lista de grandes (juegos poco conocidos).
+    grandes = [l.strip() for l in open(GRANDES) if l.strip() and not l.startswith("#")] if os.path.exists(GRANDES) else []
+    claves_grandes = {clave_de(g) for g in grandes}
+    hechos = {os.path.basename(f).split(".")[0] for f in os.listdir(HECHOS)} if os.path.isdir(HECHOS) else set()
+    temas = [t for t in temas if not t.get("auto") or t["clave"] in hechos or t["clave"] in claves_grandes]
+    usados = {t["clave"] for t in temas} | hechos
+    pendientes = sum(1 for t in temas if t.get("video") and t.get("tipo") == "historia" and t["clave"] not in hechos)  # los trucos van aparte
+    cuantos = max(0, cuantos - pendientes)  # solo rellenar lo que falta
+    nuevos, delante = 0, []
+    for g in grandes:
+        if nuevos >= cuantos: break
+        if clave_de(g) in usados: continue
+        video, notas, _ = video_de(g, con_resenas=True)
+        if not video or len(notas) < 80: print("Sin tráiler o descripción en Steam ni Xbox:", g); continue
+        delante.append(tema(g, video, notas, f"Tráiler oficial de {g}")); usados.add(clave_de(g)); nuevos += 1
+        print("Tema nuevo (juego grande):", g)
+    ids = []
+    for sigl in LISTAS:
+        if nuevos >= cuantos: break
+        try: ids += [x["id"] for x in bajar(f"https://catalog.gamepass.com/sigls/v2?id={sigl}&language=es-co&market=CO") if "id" in x]
+        except Exception as e: print("Lista de Game Pass no respondió:", str(e)[:80])  # noqa: BLE001
+    candidatos = []
+    for i in range(0, len(ids), 20):
+        if nuevos >= cuantos: break
+        url = ("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + ",".join(ids[i:i + 20])
+               + "&market=CO&languages=es-co,es-mx,en-us")
+        try: candidatos += bajar(url).get("Products", [])
+        except Exception as e: print("Catálogo no respondió:", str(e)[:80])  # noqa: BLE001
+    candidatos.sort(key=fama_xbox, reverse=True)  # los más calificados (más conocidos) primero
+    for p in candidatos:
+        if nuevos >= cuantos: break
+        lp = (p.get("LocalizedProperties") or [{}])[0]
+        nombre = (lp.get("ProductTitle") or "").strip()
+        if not nombre or clave_de(nombre) in usados: continue
+        video = video_microsoft(lp); notas = limpio(lp.get("ProductDescription") or lp.get("ShortDescription"))
+        sv, sn, resenas = steam(nombre, con_resenas=True)
+        if max(fama_xbox(p), resenas) < MIN_RESENAS: print("Poco conocido, no entra:", nombre); continue
+        video, notas = video or sv, notas or sn
+        if not video or len(notas) < 80: continue
+        temas.append(tema(nombre, video, notas, f"Tráiler oficial de {lp.get('PublisherName') or nombre}"))
+        usados.add(clave_de(nombre)); nuevos += 1
+        print("Tema nuevo (novedad conocida):", nombre)
+    temas = delante + temas
+    os.makedirs(os.path.dirname(TEMAS), exist_ok=True)
+    json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)
+    print(f"{nuevos} temas nuevos.")
+    return nuevos
+
+
+if __name__ == "__main__":
+    main()

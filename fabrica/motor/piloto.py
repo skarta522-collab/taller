@@ -1,0 +1,362 @@
+# Piloto automático: cada día hace UN reel sin Claude.
+# 1) Toma el siguiente guion de reels/cola/ (orden alfabético).
+# 2) Si la cola está vacía y hay clave de Gemini (secreto GEMINI_API_KEY), Gemini escribe el guion
+#    con el siguiente tema de temas/temas.json que tenga video.
+# 3) Hace el reel con motor/hacer_reel.py, mueve el guion a reels/hechos/ y deja el texto para publicar.
+# Publicar NO es automático: el video llega al celular para que tú lo revises y lo subas.
+import json, os, sys, glob, re, shutil, subprocess, time, http.client, urllib.error, urllib.request
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COLA, HECHOS, TEMAS = (os.path.join(RAIZ, x) for x in ("reels/cola", "reels/hechos", "temas/temas.json"))
+
+REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 35 a 50 segundos,
+narrado por una voz femenina mexicana, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
+Reglas:
+- Español latino sencillo y con energía. La primera frase es un gancho de 3 segundos que haga parar el dedo.
+  Varía el gancho de un reel a otro (pregunta, reto, dato sorprendente, "Casi nadie sabe que...", "Si juegas tal juego, esto te sirve..."). GANCHOS_RECIENTES
+- En la segunda o tercera frase di: "Guarda este video para que no pierdas QUE_GUARDAR." (lo que se pierde se adapta a este truco).
+- Explica el truco paso a paso, en el orden en que se hace: qué hacer, dónde, a qué hora o en qué momento, y qué se necesita
+  (botón, objeto, nivel, estado del personaje). Frases cortas, una acción por frase.
+- Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que pasa.").
+- Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
+- Nunca digas precios, "suscripción", Xbox ni Game Pass. Usa SOLO lo que digan las notas: nunca inventes lugares, horas, botones ni resultados.
+- Entre 70 y 110 palabras.
+Devuelve SOLO JSON con estas claves:
+ "titulo": título corto (máx 5 palabras),
+ "texto": el guion completo,
+ "tarjetas": lista de 3 a 6 APOYOS VISUALES que salen en pantalla mientras la voz los dice, los que este truco necesite
+   (no siempre un mapa: puede ser el lugar, la hora, el botón, el objeto, el momento o el estado). Cada uno es
+   {"texto": máx 5 palabras que empiecen con DÓNDE:, HORA:, BOTÓN:, NECESITAS:, CUÁNDO:, ESTADO: o PASO 1:, PASO 2:…,
+    "desde": UNA palabra exacta del guion donde aparece, "hasta": UNA palabra exacta del guion, posterior, donde desaparece},
+ "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + "Guarda este video para que no pierdas ..." + "Truco: " y el crédito si las notas lo dan + 4 hashtags)."""
+
+_MODELOS = []
+_AVISO_CUPO = set()
+
+# Páginas de destino. Cada reel va a UNA página, con su cierre. Se reparten en rotación (variable PAGINAS_ROTACION).
+CIERRE_VOZ = "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
+PAGINAS = {
+    "nivelpro": {"nombre": "Nivel Pro", "voz_cierre": CIERRE_VOZ, "logo": "logo_np.png",
+                 "cierre": ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
+                            "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]},
+    "gamepassbogota": {"nombre": "Game pass bogota", "voz_cierre": CIERRE_VOZ, "logo": "vacio.png",
+                       "cierre": ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP", "322 471 3455"]},
+    "kratox": {"nombre": "Kratox Games", "voz_cierre": "Juega los mejores juegos. Encuéntralos en Kratox Games.",
+               "logo": "vacio.png", "cierre": ["LOS MEJORES JUEGOS", "ENCUÉNTRALOS EN\\NKRATOX GAMES", "VER PÁGINA"]},
+}
+def poner_whatsapp():
+    """Agrega al cierre el número del botón de WhatsApp de cada página (lo lee publicar.py desde Facebook)."""
+    try:
+        subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "videos"], check=True, timeout=60)
+        txt = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:whatsapp_paginas.json"], capture_output=True, text=True).stdout
+        for k, num in (json.loads(txt) if txt.strip() else {}).items():
+            if k in PAGINAS and len(PAGINAS[k]["cierre"]) == 3 and "WHATSAPP" in " ".join(PAGINAS[k]["cierre"]):  # solo si no tiene número
+                d = re.sub(r"\D", "", num)
+                d = d[2:] if d.startswith("57") and len(d) == 12 else d
+                PAGINAS[k]["cierre"] = PAGINAS[k]["cierre"][:3] + [f"{d[:3]} {d[3:6]} {d[6:]}" if len(d) == 10 else num]
+    except Exception as e:  # noqa: BLE001
+        print("Sin números de WhatsApp de las páginas:", str(e)[:120])
+
+ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
+REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 40 a 55 segundos,
+narrado por una voz femenina mexicana, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
+Reglas:
+- Español latino sencillo, tono épico y con suspenso.
+- Abre con un gancho de historia: "La historia que no te han contado de...", "¿Qué pasaría si...?" o "¿Recuerdas cuando...?".
+- Cuenta de qué trata: quién es el protagonista, qué está en juego y qué lo hace especial. Usa SOLO lo que digan las notas.
+- Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que le espera.").
+- Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
+- Nunca digas precios, "suscripción", Xbox ni Game Pass. Nunca inventes datos que no estén en las notas.
+- Entre 80 y 110 palabras.
+Devuelve SOLO JSON con estas claves:
+ "titulo": título corto (máx 5 palabras),
+ "texto": el guion completo,
+ "tarjetas": lista de 3 a 5 objetos {"texto": máx 5 palabras, "desde": UNA palabra exacta del guion donde aparece, "hasta": UNA palabra exacta del guion, posterior, donde desaparece},
+ "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + crédito del tráiler + 4 hashtags sin nombrar Game Pass ni Xbox)."""
+
+def gemini(prompt):
+    clave = os.environ.get("GEMINI_API_KEY")
+    if not clave: return None
+    if not _MODELOS:  # el nombre del modelo cambia con el tiempo: se elige el Flash más nuevo disponible
+        try:
+            sys.path.insert(0, os.path.join(RAIZ, "calidad")); from juez_gemini import elegir_modelo
+            _MODELOS.extend([os.environ["GEMINI_MODELO"]] if os.environ.get("GEMINI_MODELO") else elegir_modelo())
+        except Exception as e:  # noqa: BLE001
+            print("No pude listar modelos:", str(e)[:120]); _MODELOS.append("gemini-flash-latest")
+        _MODELOS.append("gemini-flash-lite-latest")  # respaldo con cupo diario más grande
+    cuerpo = {"contents": [{"parts": [{"text": prompt}]}],
+              "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}}
+    error = None
+    for modelo in list(_MODELOS):  # si un modelo está saturado, esperar y reintentar, luego probar el siguiente
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+        lentos = 0  # 17-dic: los "no contestó" gastaban hasta 5 min por llamada y la corrida salió con 2 de 5 reels
+        for espera in (0, 20, 60):
+            if lentos >= 2: print("Gemini lento en", modelo, "- paso al siguiente modelo"); break
+            time.sleep(espera)
+            try:
+                req = urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "x-goog-api-key": clave})
+                r = json.load(urllib.request.urlopen(req, timeout=45))
+                return json.loads(r["candidates"][0]["content"]["parts"][0]["text"])
+            except (KeyError, IndexError, ValueError) as e:  # respuesta vacía o JSON roto: reintentar
+                error = e; print("Respuesta rara de", modelo, "-", str(e)[:120]); continue
+            except urllib.error.HTTPError as e:
+                error = e
+                if e.code == 404: print("Modelo no disponible:", modelo); break  # nombre viejo: probar el siguiente
+                if e.code == 429:
+                    detalle = e.read().decode(errors="ignore")[:2000]
+                    if "PerDay" in detalle or "per day" in detalle.lower():  # cupo del día agotado: no sirve esperar
+                        print("Cupo diario agotado en", modelo)
+                        if modelo != _MODELOS[-1]: _MODELOS.remove(modelo)  # no volver a gastar intentos en él esta corrida
+                        if os.environ.get("NTFY_TEMA") and not _AVISO_CUPO and "lite" in _MODELOS[-1]:  # un solo aviso por corrida
+                            _AVISO_CUPO.add(modelo)
+                            try: urllib.request.urlopen(urllib.request.Request("https://ntfy.sh/" + os.environ["NTFY_TEMA"], ("Se acabó el cupo diario gratis de " + modelo + ". Sigo con el modelo de respaldo gratis (lite); el cupo vuelve a las 3 am hora Colombia. No hay que hacer nada.").encode(), {"Title": "Cupo gratis de IA"}), timeout=20)
+                            except Exception: pass  # noqa: BLE001
+                        break
+                if e.code not in (429, 500, 503): raise
+            except (OSError, http.client.HTTPException) as e:  # Gemini no contestó a tiempo o se cortó la conexión: reintentar
+                error = e; print("Gemini no contestó (", modelo, "):", str(e)[:120])
+                lentos += 1
+    raise error
+
+def lo_que_funciona():
+    """Lo que el medidor aprendió de los reels publicados (rama datos-medidor). Vacío si aún no hay."""
+    try:
+        subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, timeout=60)
+        md = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.md"], capture_output=True, text=True).stdout
+        js = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.json"], capture_output=True, text=True).stdout
+        return md.strip(), (json.loads(js) if js.strip() else {})
+    except Exception as e:  # noqa: BLE001
+        print("Sin datos del medidor:", str(e)[:120]); return "", {}
+
+def palabras(t): return [w.strip("¿?¡!.,:;…\"") for w in t.split()]
+
+# Regla del dueño: si algo no funciona o funciona poco, intentar cosas nuevas siempre.
+# 1 de cada CADA reels hechos por Gemini es un EXPERIMENTO con una sola cosa distinta; el medidor lo compara.
+CADA = int(os.environ.get("EXPERIMENTO_CADA", "5"))
+EXPERIMENTOS = {
+    "gancho_pregunta_directa": "Abre con una pregunta directa al que mira (ej. \"¿Tú sabías esto?\") en vez de los ganchos de siempre.",
+    "revelacion_primero": "Empieza mostrando la revelación o lo más impactante en la primera frase, y después explica.",
+    "corto_25s": "Hazlo corto: entre 45 y 60 palabras (unos 25 segundos).",
+    "dato_sorprendente": "Abre con un dato o número sorprendente que esté en las notas.",
+    "reto_al_publico": "Abre retando al que mira (ej. \"Te reto a encontrar esto\") y cierra preguntando si lo logró.",
+    "musica_suspenso": "",  # mismo guion; cambia la música
+}
+_hechos_hoy = [0]
+
+def elegir_experimento(datos):
+    malos = set(datos.get("experimentos_malos", []))
+    import random
+    op = [k for k in EXPERIMENTOS if k not in malos] or list(EXPERIMENTOS)
+    return random.choice(op)
+
+# Trucos y secretos (pedido del dueño: lo que más espera). Todo gratis y sin búsqueda de Google de Gemini (esa no es gratis):
+# 1) Gemini propone trucos conocidos del juego grande con menos trucos (lista temas/juegos_grandes.txt).
+# 2) Cada truco se CONFIRMA en la wiki de jugadores del juego (Fandom) y, si hay, en guías de jugadores de Steam.
+#    Los pasos salen SOLO del texto de la wiki (nada inventado). Crédito: la wiki y el autor de la guía.
+# 3) Cada truco lleva el apoyo visual que necesite (no siempre mapa) y su frase "Guarda este video para que no pierdas ...".
+TRUCOS_PAGINAS = [x.strip() for x in os.environ.get("TRUCOS_PAGINAS", "nivelpro,kratox").split(",") if x.strip()]
+PROPONER = """Eres experto en el videojuego "JUEGO". Propón 4 trucos, secretos o easter eggs REALES y conocidos de ese juego,
+de los que la gente quiere guardar para hacerlos después (ubicación secreta, arma u objeto escondido, evento a cierta hora,
+código, dinero o experiencia fácil, final secreto). YA_HECHOS
+Devuelve SOLO JSON: {"wiki": "subdominio de la wiki del juego en Fandom (ej. gta.fandom.com)",
+ "candidatos": [{"truco": "título corto en español", "buscar": "2 a 4 palabras en inglés para buscarlo en la wiki",
+                 "palabras": ["2 o 3 palabras en inglés que deben aparecer en el artículo"]}]}"""
+ESCRIBIR = """Con SOLO este texto de la wiki de jugadores de "JUEGO", explica el truco "TRUCO" en español.
+No agregues nada que no esté en el texto. Si el texto no explica cómo hacerlo, devuelve {"encontrado": false}.
+TEXTO DE LA WIKI:
+TEXTO
+Devuelve SOLO JSON: {"encontrado": true, "pasos": "paso a paso exacto: qué hacer, dónde, a qué hora o en qué momento, qué se necesita",
+ "resultado": "qué pasa o qué se gana", "guarda": "lo que no se debe perder de este truco, para completar 'Guarda este video para que no pierdas ...' (ej. la ubicación, el código, la hora exacta, el mapa)",
+ "plataformas": "dónde funciona, si el texto lo dice"}"""
+
+def slug(t, n):
+    t = t.lower()
+    for a, b in zip("áéíóúñü", "aeiounu"): t = t.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", "_", t).strip("_")[:n]
+
+def _web(url, js=True):
+    import urllib.parse  # noqa: F401
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (fabrica de reels)"}), timeout=40) as r:
+        b = r.read().decode("utf-8", "ignore")
+    return json.loads(b) if js else b
+
+def wiki_texto(wiki, buscar, palabras):
+    """Busca en la wiki de Fandom y devuelve (título, trozo de texto) donde aparecen las palabras, o None."""
+    import urllib.parse
+    wiki = re.sub(r"^https?://|/.*$", "", wiki.strip())
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.fandom\.com", wiki): return None
+    api = f"https://{wiki}/api.php?format=json&"
+    res = _web(api + "action=query&list=search&srlimit=3&srsearch=" + urllib.parse.quote(buscar)).get("query", {}).get("search", [])
+    for r in res:
+        wt = _web(api + "action=parse&prop=wikitext&page=" + urllib.parse.quote(r["title"]))["parse"]["wikitext"]["*"]
+        txt = re.sub(r"\{\{[^{}]*\}\}|<[^>]+>|\[\[(?:File|Image|Archivo):[^\]]*\]\]", " ", wt)
+        txt = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", txt); txt = re.sub(r"'{2,}|={2,}|\s+", " ", txt)
+        bajo = txt.lower(); hits = [bajo.find(p.lower()) for p in palabras if p and bajo.find(p.lower()) >= 0]
+        if len(hits) >= min(2, len(palabras)):
+            c = max(0, min(hits) - 600); return r["title"], txt[c:c + 3500]
+    return None
+
+def guia_steam(appid, buscar, palabras):
+    """Guía de jugadores en Steam que hable del truco: devuelve (título, autor) o None."""
+    import urllib.parse, html as H
+    if not appid: return None
+    pg = _web(f"https://steamcommunity.com/app/{appid}/guides/?browsefilter=toprated&searchText=" + urllib.parse.quote(buscar), js=False)
+    for t, a in re.findall(r'workshopItemTitle[^>]*>([^<]+)<.*?workshopItemAuthorName[^>]*>(?:by&nbsp;|por&nbsp;)?([^<]+)<', pg, re.S):
+        if any(p.lower() in H.unescape(t).lower() for p in palabras): return H.unescape(t).strip(), H.unescape(a).strip()
+    return None
+
+def nuevo_truco(temas, hechos):
+    """Agrega a la cola UN tema de truco confirmado (juegos grandes primero, rotando). Devuelve el tema o None."""
+    import urllib.parse, random
+    sys.path.insert(0, os.path.join(RAIZ, "motor")); from temas_auto import video_de as steam, bajar, XBOX_IDS
+    grandes = [l.strip() for l in open(os.path.join(RAIZ, "temas", "juegos_grandes.txt")) if l.strip() and not l.startswith("#")]
+    todos = [t for t in temas if t.get("tipo") == "truco"]
+    cuenta = {g: sum(1 for t in todos if t.get("juego") == g) for g in grandes}
+    # Pedido del dueño 17-dic: "necesitamos más de GTA 6, el 5 casi no lo juegan ya".
+    peso = {"Grand Theft Auto VI": 3, "Grand Theft Auto V": 0.25}
+    for g in sorted(grandes, key=lambda x: (cuenta[x] + 1) / peso.get(x, 1))[:3]:  # menos trucos (con peso) va primero
+        video, _ = steam(g)
+        if not video: print("Sin video en Steam para truco:", g); continue
+        try: appid = None if g in XBOX_IDS else (bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(g)).get("items") or [{}])[0].get("id")
+        except Exception: appid = None  # noqa: BLE001
+        ya = [t["tema"] for t in todos if t.get("juego") == g]
+        p = gemini(PROPONER.replace("JUEGO", g).replace("YA_HECHOS", ("No repitas estos: " + "; ".join(ya)) if ya else ""))
+        for c in (p or {}).get("candidatos", []):
+            try: w = wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
+            except Exception as e: print("Wiki no respondió:", str(e)[:100]); w = None  # noqa: BLE001
+            if not w: print("No confirmado en la wiki:", g, "-", c.get("truco")); continue
+            try: gs = guia_steam(appid, c.get("buscar", ""), c.get("palabras", []))
+            except Exception as e: print("Guías de Steam no respondieron:", str(e)[:100]); gs = None  # noqa: BLE001
+            r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
+            if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
+            fuentes = [f"Wiki de jugadores {p['wiki']} ({w[0]})"] + ([f"Guía de Steam \"{gs[0]}\" de {gs[1]}"] if gs else [])
+            credito = (gs[1] + " (guía de Steam) y " if gs else "") + "la wiki de jugadores de " + g
+            t = {"clave": "truco_" + slug(g, 22) + "_" + slug(c.get("truco", "x"), 18), "juego": g, "tipo": "truco",
+                 "tema": c.get("truco", ""), "guarda": r.get("guarda") or "este truco",
+                 "notas": f"{r['pasos']} Resultado: {r.get('resultado', '')} Plataformas: {r.get('plataformas', '')}"
+                          f" (Confirmado en: {'; '.join(fuentes)}.)",
+                 "credito": credito, "video": video, "fuentes": fuentes, "auto_truco": True,
+                 "musica": random.choice(["aventura", "suspenso"])}  # variar la música entre trucos
+            if t["clave"] in hechos or any(x["clave"] == t["clave"] for x in temas): continue
+            temas.insert(0, t); json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)
+            print("Truco nuevo:", g, "-", t["tema"], "| fuentes:", fuentes); return t
+    return None
+
+def ganchos_recientes():
+    """Primeras frases de los últimos trucos hechos, para que el gancho no se repita."""
+    fr = []
+    for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True):
+        try: C = json.load(open(f))
+        except Exception: continue  # noqa: BLE001
+        if C.get("tipo") == "truco" or C.get("serie", "").startswith("SECRETOS"):
+            fr.append(re.split(r"(?<=[.?!])\s+", C.get("texto", "").strip())[0])
+        if len(fr) >= 5: break
+    return ("No empieces parecido a estos ganchos recientes: " + " | ".join(fr)) if fr else ""
+
+def guion_desde_tema(pagina="nivelpro"):
+    P = PAGINAS[pagina]
+    if not os.path.exists(TEMAS): return None
+    temas = json.load(open(TEMAS))
+    aprendido, datos = lo_que_funciona()
+    ganan = [j.lower() for j in datos.get("juegos", [])]
+    temas.sort(key=lambda t: 0 if any(j in t.get("juego", "").lower() for j in ganan) else 1)  # primero los juegos que mejor funcionan
+    contexto = ("\n\nLO QUE MEJOR HA FUNCIONADO EN NUESTROS REELS (datos medidos; úsalo para elegir el gancho, el largo y el estilo, "
+                "pero no copies frases y no inventes datos):\n" + aprendido) if aprendido and "pocos reels" not in aprendido else ""
+    hechos = {os.path.basename(f).split(".")[0] for f in glob.glob(os.path.join(HECHOS, "*.json"))}
+    if True:  # siempre: temas_auto pone primero los juegos grandes y saca de la cola los poco conocidos (sin Claude)
+        try:
+            subprocess.run(["python3", os.path.join(RAIZ, "motor", "temas_auto.py"), "6"], timeout=300)
+            temas = json.load(open(TEMAS)); temas.sort(key=lambda t: 0 if any(j in t.get("juego", "").lower() for j in ganan) else 1)
+        except Exception as e:  # noqa: BLE001
+            print("No pude buscar temas nuevos:", str(e)[:120])
+    quiere_truco = pagina in TRUCOS_PAGINAS
+    if quiere_truco and not any(t.get("tipo") == "truco" and t.get("video") and t["clave"] not in hechos for t in temas):
+        try: nuevo_truco(temas, hechos)
+        except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
+    temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
+    exp = None
+    if CADA > 0 and _hechos_hoy[0] % CADA == CADA - 1:
+        exp = elegir_experimento(datos); print("EXPERIMENTO:", exp)
+    _hechos_hoy[0] += 1
+    for t in temas:
+        if t["clave"] in hechos or not t.get("video"): continue
+        for intento in range(3):
+            reglas = (REGLAS_HISTORIA if t.get("tipo") == "historia" else REGLAS).replace(CIERRE_VOZ, P["voz_cierre"])
+            reglas = reglas.replace("QUE_GUARDAR", t.get("guarda", "este truco")).replace("GANCHOS_RECIENTES", ganchos_recientes())
+            prueba = ("\n\nEXPERIMENTO (solo en este reel; si choca con una regla de arriba, manda el experimento): " + EXPERIMENTOS[exp]) if exp and EXPERIMENTOS[exp] else ""
+            g = gemini(reglas + ("" if exp else contexto) + prueba + "\n\nJuego: " + t["juego"] + "\nTema: " + t["tema"] + "\nNotas (fuente): " + t.get("notas", "")
+                       + ("\nCrédito: " + t["credito"] if t.get("credito") else ""))
+            if not g: return None
+            W = palabras(g["texto"])
+            ok = "Mira" in W and "Juega" in W and (t.get("tipo") == "historia" or "Guarda" in W)
+            if ok:  # el juez: otra llamada a Gemini califica el guion contra las reglas
+                j = gemini("Eres un editor exigente de reels de videojuegos. Califica de 1 a 10 este guion según estas reglas"
+                           " y según si engancha en los primeros 3 segundos. Devuelve SOLO JSON {\"nota\": n, \"problema\": \"...\"}.\n\nREGLAS:\n"
+                           + reglas + prueba + "\n\nGUION:\n" + g["texto"])
+                print("Juez:", j)
+                ok = j and j.get("nota", 0) >= 7
+            g["tarjetas"] = [c for c in g.get("tarjetas", []) if c.get("desde") in W and c.get("hasta") in W]
+            if ok and t.get("tipo") == "truco" and len(g["tarjetas"]) < 2 and intento < 2:
+                print("Pocos apoyos visuales en pantalla (", len(g["tarjetas"]), "): repito el guion."); ok = False
+            if ok: break
+        else:
+            print("Gemini no cumplió las reglas para", t["clave"]); continue
+        C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
+             "video": t["video"], "credito": t.get("credito", ""), "voz": "dalia", "musica": t.get("musica", "aventura"),
+             "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
+             "publicacion": g.get("publicacion", ""), "hecho_por": "gemini",
+             "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco")}
+        if t.get("tipo") == "truco" and t.get("credito") and t["credito"].split()[0] not in C["publicacion"]:
+            C["publicacion"] += "\nTruco: " + t["credito"]  # crédito al jugador siempre
+        if t.get("mapa"): C["mapa"] = t["mapa"]
+        if exp:
+            C["experimento"] = exp
+            if exp == "musica_suspenso": C["musica"] = "suspenso"
+        os.makedirs(COLA, exist_ok=True)
+        f = os.path.join(COLA, "zz_" + t["clave"] + ".json")
+        json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
+        return f
+    return None
+
+def uno(pagina="nivelpro"):
+    pendientes = sorted(glob.glob(os.path.join(COLA, "*.json")))
+    f = pendientes[0] if pendientes else guion_desde_tema(pagina)
+    if not f: return None
+    C = json.load(open(f))
+    for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
+        r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
+        if r.returncode == 0: break
+        print(f"Intento {intento + 1} falló para", C["clave"]); time.sleep(30)
+    os.makedirs(HECHOS, exist_ok=True)
+    if r.returncode != 0:  # no se pudo (video caído, etc.): se aparta para no trabarse
+        shutil.move(f, os.path.join(HECHOS, C["clave"] + ".fallo.json")); print("FALLO", C["clave"]); return ""
+    shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
+    pub = C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes.")
+    with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
+    with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
+    print("HECHO", C["clave"]); return C["clave"]
+
+def main():
+    poner_whatsapp()
+    n = int(os.environ.get("REELS_POR_DIA", "5"))
+    hechos, errores, inicio = [], 0, time.time()
+    for _ in range(n + 3):  # unos intentos de más por si alguno falla
+        if len(hechos) >= n: break
+        if time.time() - inicio > 40 * 60:  # el trabajo tiene 60 min: no empezar otro reel y guardar los hechos
+            print("Se acabó el tiempo: guardo los", len(hechos), "reels hechos."); break
+        try:
+            k = uno(ROTACION[len(hechos) % len(ROTACION)])
+        except Exception as e:  # noqa: BLE001  un reel que falla no tumba los demás
+            errores += 1; print("ERROR en un reel:", type(e).__name__, str(e)[:200])
+            if errores >= 2: print("Dos errores seguidos: paro y guardo lo hecho."); break
+            continue
+        errores = 0
+        if k is None: break
+        if k: hechos.append(k)
+    with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
+        o.write("claves=" + " ".join(hechos) + "\n")
+    if not hechos:  # que llegue el aviso de falla en vez de un "éxito" vacío
+        sys.exit("NO SALIÓ NINGÚN REEL en esta corrida.")
+
+if __name__ == "__main__":
+    main()

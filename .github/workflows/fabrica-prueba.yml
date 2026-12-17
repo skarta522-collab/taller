@@ -1,0 +1,75 @@
+name: Fabrica de reels - prueba (arma 1 reel, no publica)
+# Arma UN reel con el código público de fabrica/ usando los datos privados de la fábrica (música, temas, logos).
+# No publica nada y no manda avisos: el video y el registro completo quedan en la rama privada
+# "prueba-taller" de skarta522-collab/fabrica-reels. Aquí solo se ve un resumen.
+on:
+  workflow_dispatch:
+    inputs:
+      trabajo:
+        description: "Qué reel armar"
+        type: choice
+        options: [piloto, kratox, errocode]
+        default: piloto
+permissions:
+  contents: read
+concurrency: taller-fabrica
+jobs:
+  armar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Revisar que estén las claves
+        env:
+          LLAVE: ${{ secrets.FABRICA_LLAVE }}
+          GEM: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          [ -n "$LLAVE" ] || { echo "Falta el secreto FABRICA_LLAVE (llave que solo escribe en la fábrica)."; exit 1; }
+          [ -n "$GEM" ] || { echo "Falta el secreto GEMINI_API_KEY."; exit 1; }
+          echo "Claves listas."
+      - name: Código público (este repo)
+        uses: actions/checkout@v4
+        with:
+          path: codigo
+      - name: Datos privados de la fábrica
+        uses: actions/checkout@v4
+        with:
+          repository: skarta522-collab/fabrica-reels
+          token: ${{ secrets.FABRICA_LLAVE }}
+          path: f
+      - name: Herramientas gratis
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
+          pip install -q edge-tts yt-dlp pillow > /dev/null 2>&1
+          mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
+          echo "Herramientas listas."
+      - name: Poner el código público sobre los datos privados
+        run: cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/
+      - name: Armar 1 reel (aquí solo sale un resumen)
+        working-directory: f
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REELS_POR_DIA: "1"
+          TRABAJO: ${{ inputs.trabajo }}
+        run: |
+          case "$TRABAJO" in
+            piloto) cmd="python3 motor/piloto.py" ;;
+            kratox) cmd="python3 motor/kratox_diario.py" ;;
+            errocode) cmd="python3 motor/errocode_reel.py 1" ;;
+          esac
+          set +e; GITHUB_OUTPUT=/tmp/salida_paso.txt $cmd > /tmp/registro_taller.txt 2>&1; st=$?; set -e
+          echo "Resumen:"
+          grep -aE "^(LISTO|HECHO|ERROR|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento)" /tmp/registro_taller.txt \
+            | sed -E 's#/home/runner/[^ ]*/##g; s/[0-9]{3} [0-9]{3} [0-9]{4}/[número]/g' | cut -c1-140 || true
+          echo "Terminó con código $st (el registro completo queda en la rama privada prueba-taller)."
+          ls salida/*.mp4 > /dev/null 2>&1 || { echo "No salió ningún video."; exit 1; }
+      - name: Guardar el video en la rama privada "prueba-taller" (no publica, no avisa)
+        if: always()
+        working-directory: f
+        run: |
+          mkdir -p /tmp/v && cp salida/*.mp4 salida/*.txt /tmp/v/ 2>/dev/null || true
+          cp /tmp/registro_taller.txt /tmp/v/ 2>/dev/null || true
+          git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
+          git checkout -qf --orphan prueba-taller && git rm -rqf --cached . > /dev/null && git clean -fdqx > /dev/null
+          cp /tmp/v/* . && git add $(cd /tmp/v && ls) && git commit -qm "Prueba del taller: ${{ inputs.trabajo }}"
+          git push -qf origin prueba-taller
+          echo "Guardado en la rama privada prueba-taller."
