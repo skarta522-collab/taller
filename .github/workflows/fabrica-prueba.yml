@@ -10,6 +10,11 @@ on:
         type: choice
         options: [piloto, kratox, errocode]
         default: piloto
+      sin_gemini:
+        description: "Rehacer un guion ya escrito (sirve aunque Gemini esté sin cupo)"
+        type: choice
+        options: ["si", "no"]
+        default: "si"
 permissions:
   contents: read
 concurrency: taller-fabrica
@@ -45,6 +50,12 @@ jobs:
           echo "Herramientas listas."
       - name: Poner el código público sobre los datos privados
         run: cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/
+      - name: Guion ya escrito (si se pidió sin Gemini)
+        if: inputs.sin_gemini == 'si'
+        working-directory: f
+        run: |
+          case "${{ inputs.trabajo }}" in kratox) g=kratox_black_myth_wukong ;; *) g=hist_forza_horizon_5 ;; esac
+          mkdir -p reels/cola && cp "reels/hechos/$g.json" "reels/cola/00_prueba.json" && echo "Uso el guion ya escrito de $g."
       - name: Armar 1 reel (aquí solo sale un resumen)
         working-directory: f
         env:
