@@ -10,10 +10,12 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLA, HECHOS, TEMAS = (os.path.join(RAIZ, x) for x in ("reels/cola", "reels/hechos", "temas/temas.json"))
 RESERVA = os.path.join(RAIZ, "reels", "reserva")  # 17-dic: guiones escritos por Claude que solo se usan si Gemini falla y la cola está vacía
 
-REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 35 a 50 segundos,
+REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 25 a 35 segundos,
 narrado por una voz femenina mexicana, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
 Reglas:
-- Español latino sencillo y con energía. La primera frase es un gancho de 3 segundos que haga parar el dedo.
+- Español latino sencillo y con energía. La primera frase es el gancho: máximo 8 palabras, se dice en menos de 2 segundos y
+  abre una duda que solo se resuelve al final (la gente hoy se va a los 4 segundos: el gancho tiene que retenerla).
+  Sin saludos ni presentaciones: arranca directo con lo más impactante.
   Varía el gancho de un reel a otro (pregunta, reto, dato sorprendente, "Casi nadie sabe que...", "Si juegas tal juego, esto te sirve..."). GANCHOS_RECIENTES
 - En la segunda o tercera frase di: "Guarda este video para que no pierdas QUE_GUARDAR." (lo que se pierde se adapta a este truco).
 - Explica el truco paso a paso, en el orden en que se hace: qué hacer, dónde, a qué hora o en qué momento, y qué se necesita
@@ -21,7 +23,7 @@ Reglas:
 - Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que pasa.").
 - Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
 - Nunca digas precios, "suscripción", Xbox ni Game Pass. Usa SOLO lo que digan las notas: nunca inventes lugares, horas, botones ni resultados.
-- Entre 70 y 110 palabras.
+- Entre 60 y 85 palabras. Ritmo rápido, sin relleno: cada frase deja con ganas de la siguiente.
 Devuelve SOLO JSON con estas claves:
  "titulo": título corto (máx 5 palabras),
  "texto": el guion completo,
@@ -59,16 +61,17 @@ def poner_whatsapp():
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
 ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
-REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 40 a 55 segundos,
+REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz femenina mexicana, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
 - Español latino sencillo, tono épico y con suspenso.
-- Abre con un gancho de historia: "La historia que no te han contado de...", "¿Qué pasaría si...?" o "¿Recuerdas cuando...?".
+- Abre con un gancho de historia de máximo 8 palabras (menos de 2 segundos): "La historia que no te han contado de...",
+  "¿Qué pasaría si...?" o "¿Recuerdas cuando...?". Sin saludos: directo al misterio, y guarda lo más sorprendente para el final.
 - Cuenta de qué trata: quién es el protagonista, qué está en juego y qué lo hace especial. Usa SOLO lo que digan las notas.
 - Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que le espera.").
 - Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
 - Nunca digas precios, "suscripción", Xbox ni Game Pass. Nunca inventes datos que no estén en las notas.
-- Entre 80 y 110 palabras.
+- Entre 65 y 90 palabras. Ritmo rápido, sin relleno.
 Devuelve SOLO JSON con estas claves:
  "titulo": título corto (máx 5 palabras),
  "texto": el guion completo,
