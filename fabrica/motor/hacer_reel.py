@@ -106,7 +106,7 @@ def main():
     close = wt(C.get("palabra_cierre", "Juega")) - 0.3
     if C.get("musica", "aventura") not in MUSICAS:  # música sin pulso medido: usar la de aventura en vez de caerse
         print("Música", C["musica"], "sin pulso medido: uso aventura."); C["musica"] = "aventura"
-    B = MUSICAS[C.get("musica", "aventura")]; vol0 = C.get("volumen_musica", 0.22 if C.get("musica", "aventura") == "aventura" else 0.20)
+    B = MUSICAS[C.get("musica", "aventura")]; vol0 = C.get("volumen_musica", 0.16 if C.get("musica", "aventura") == "aventura" else 0.14)  # 17-dic: música más baja, que se oiga la voz
     bl = rev - 0.8 - hook; rl = princ - rev; ms = lambda t: int(t * 1000)
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y",
            "-ss", "20.17", "-t", f"{hook:.3f}", "-i", "burnt.mp3",
@@ -117,8 +117,8 @@ def main():
            "-f", "lavfi", "-t", "1.4", "-i", "anoisesrc=d=1.4:c=pink:r=44100:a=0.5"]
     fc = (f"[0:a]aresample=44100,volume=0.30,afade=t=out:st={hook - 0.3:.3f}:d=0.3[a];"
           f"[1:a]aresample=44100,volume='{vol0}+0.10*t/{bl:.3f}':eval=frame,afade=t=out:st={bl - 0.15:.3f}:d=0.15,adelay={ms(hook)}|{ms(hook)}[b];"
-          f"[2:a]aresample=44100,volume='if(lt(t,2.8),0.34,if(lt(t,{close - rev:.3f}),0.21,0.12))':eval=frame,afade=t=out:st={rl - 0.3:.3f}:d=0.3,adelay={ms(rev)}|{ms(rev)}[c];"
-          f"[3:a]aresample=44100,volume=0.42,afade=t=in:d=0.05,adelay={ms(princ)}|{ms(princ)}[d];"
+          f"[2:a]aresample=44100,volume='if(lt(t,2.8),0.26,if(lt(t,{close - rev:.3f}),0.15,0.09))':eval=frame,afade=t=out:st={rl - 0.3:.3f}:d=0.3,adelay={ms(rev)}|{ms(rev)}[c];"
+          f"[3:a]aresample=44100,volume=0.34,afade=t=in:d=0.05,adelay={ms(princ)}|{ms(princ)}[d];"
           f"[4:a]asplit=3[k1][k2][k3];[k1]volume=0.9[k1v];[k2]volume=1.1,adelay={ms(rev)}|{ms(rev)}[k2v];[k3]volume=0.7,adelay={ms(princ)}|{ms(princ)}[k3v];"
           f"[5:a]highpass=f=400,volume='0.05+0.5*t/1.4':eval=frame,adelay={ms(rev - 2.2)}|{ms(rev - 2.2)}[r];"
           f"[a][b][c][d][k1v][k2v][k3v][r]amix=inputs=8:normalize=0:duration=longest,apad,atrim=end={total:.3f},alimiter=limit=0.9[o]")

@@ -40,12 +40,14 @@ _AVISO_CUPO = set()
 CIERRE_VOZ = "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
 PAGINAS = {
     "nivelpro": {"nombre": "Nivel Pro", "voz_cierre": CIERRE_VOZ, "logo": "logo_np.png",
-                 "cierre": ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
+                 "cierre": ["SÍGUENOS PARA MÁS", "CIENTOS DE JUEGOS\\NEN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                             "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]},
     "gamepassbogota": {"nombre": "Game pass bogota", "voz_cierre": CIERRE_VOZ, "logo": "vacio.png",
-                       "cierre": ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP", "322 471 3455"]},
-    "kratox": {"nombre": "Kratox Games", "voz_cierre": "Juega los mejores juegos. Encuéntralos en Kratox Games.",
-               "logo": "vacio.png", "cierre": ["LOS MEJORES JUEGOS", "ENCUÉNTRALOS EN\\NKRATOX GAMES", "VER PÁGINA"]},
+                       "cierre": ["SÍGUENOS PARA MÁS", "CIENTOS DE JUEGOS\\NEN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP", "322 471 3455"]},
+    # 17-dic: Kratox también necesita seguidores; usa el WhatsApp 320 de Game pass colombia (su sí 2:40 pm)
+    "kratox": {"nombre": "Kratox Games", "voz_cierre": "Juega los mejores juegos en Kratox Games. Síguenos y escríbenos al WhatsApp.",
+               "logo": "vacio.png", "cierre": ["SÍGUENOS PARA MÁS JUEGOS", "ENCUÉNTRALOS EN\\NKRATOX GAMES", "ESCRÍBENOS AL WHATSAPP",
+                                               "320 279 9422", "Y VISITA NUESTRA PÁGINA"]},
 }
 def poner_whatsapp():
     """Agrega al cierre el número del botón de WhatsApp de cada página (lo lee publicar.py desde Facebook)."""
@@ -339,7 +341,7 @@ def completar(f):
         C["video"] = temas_auto.video_de(C["juego"])[0]; cambio = True
         if not C["video"]: print("Sin video para", C["juego"], ": este guion espera."); return False
     for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "dalia"), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
-        if not C.get(k): C[k] = v; cambio = True
+        if not C.get(k) or (k == "cierre" and C[k] != v): C[k] = v; cambio = True  # el cierre siempre el de hoy de la página
     if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
     return True
 

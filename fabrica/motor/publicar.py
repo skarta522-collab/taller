@@ -55,7 +55,7 @@ def post(url, datos=None, cabeceras=None, cuerpo=None):
         raise SystemExit(f"Facebook respondió {e.code}: {e.read().decode()[:400]}")
 
 BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"]}
-WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422"}  # los dos vistos en el botón de cada página
+WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422", "kratox": "573202799422"}  # Kratox usa el 320 (su sí 17-dic 2:40 pm)  # los dos vistos en el botón de cada página
 ESPEJO = {"nivelpro": ["gpultimate"]}  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
 NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode"}
 
