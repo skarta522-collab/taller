@@ -1,0 +1,88 @@
+name: Armar (pieza que usan las corridas diarias)
+# Arma reels con el código público de fabrica/ y los datos privados de la fábrica.
+# Lo que sale (guiones, videos, registro completo) se guarda en el repo privado skarta522-collab/fabrica-reels.
+# Aquí solo se ve un resumen. Nada se publica: cada reel espera el botón Aprobar del dueño.
+on:
+  workflow_call:
+    inputs:
+      trabajo: { type: string, required: true }    # despensa | piloto | kratox | errocode
+      cantidad: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  armar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Revisar que estén las claves
+        env:
+          LLAVE: ${{ secrets.FABRICA_LLAVE }}
+          GEM: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          [ -n "$LLAVE" ] || { echo "Falta el secreto FABRICA_LLAVE."; exit 1; }
+          [ -n "$GEM" ] || { echo "Falta el secreto GEMINI_API_KEY."; exit 1; }
+      - name: Código público (este repo)
+        uses: actions/checkout@v4
+        with: { path: codigo }
+      - name: Datos privados de la fábrica
+        id: fab
+        uses: actions/checkout@v4
+        with:
+          repository: skarta522-collab/fabrica-reels
+          token: ${{ secrets.FABRICA_LLAVE }}
+          path: f
+      - name: Herramientas gratis
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
+          pip install -q edge-tts yt-dlp pillow > /dev/null 2>&1
+          mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
+      - name: Poner el código público sobre los datos privados
+        run: cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/
+      - name: Armar (aquí solo sale un resumen)
+        id: reel
+        working-directory: f
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          TRABAJO: ${{ inputs.trabajo }}
+          N: ${{ inputs.cantidad }}
+        run: |
+          case "$TRABAJO" in
+            despensa) cmd="python3 motor/piloto.py despensa $N" ;;
+            piloto) cmd="env REELS_POR_DIA=$N python3 motor/piloto.py" ;;
+            kratox) cmd="env REELS_POR_DIA=$N python3 motor/kratox_diario.py" ;;
+            errocode) cmd="python3 motor/errocode_reel.py $N" ;;
+            *) echo "Trabajo desconocido"; exit 1 ;;
+          esac
+          set +e; GITHUB_OUTPUT=/tmp/salida_paso.txt $cmd > /tmp/registro_taller_$TRABAJO.txt 2>&1; st=$?; set -e
+          echo "Resumen:"
+          grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló)" /tmp/registro_taller_$TRABAJO.txt \
+            | sed -E 's#/home/runner/[^ ]*/##g; s/[0-9]{3} [0-9]{3} [0-9]{4}/[número]/g' | cut -c1-140 || true
+          cat /tmp/salida_paso.txt >> "$GITHUB_OUTPUT" 2>/dev/null || true
+          echo "Terminó con código $st."
+          exit $st
+      - name: Guardar guiones y temas en la fábrica privada
+        if: always() && steps.fab.outcome == 'success'
+        working-directory: f
+        run: |
+          git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
+          git checkout -q -- motor calidad
+          git add -A reels temas
+          git diff --cached --quiet && { echo "Sin cambios de guiones."; exit 0; }
+          git commit -qm "[skip ci] Taller (${{ inputs.trabajo }}): guiones y temas"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { echo "Guardado."; exit 0; }; sleep 20; done
+          echo "No pude guardar los guiones."; exit 1
+      - name: Guardar videos en la rama privada "videos" (avisa con botón Aprobar)
+        if: always() && steps.fab.outcome == 'success'
+        working-directory: f
+        run: |
+          claves="${{ steps.reel.outputs.claves }}"
+          mkdir -p /tmp/v && cp salida/*.mp4 salida/*.txt /tmp/v/ 2>/dev/null || true
+          cp /tmp/registro_taller_${{ inputs.trabajo }}.txt /tmp/v/ 2>/dev/null || true
+          if [ -n "$claves" ]; then msg="Reels del taller: $claves"
+          elif [ "${{ inputs.trabajo }}" = despensa ] && [ "${{ steps.reel.outcome }}" = success ] && [ "${{ steps.reel.outputs.guiones }}" != "0" ]; then echo "Despensa lista."; exit 0
+          else msg="Falla del taller: ${{ inputs.trabajo }}"; fi
+          git fetch -q --depth 1 origin videos && git checkout -qf -B videos FETCH_HEAD
+          cp /tmp/v/* . && git add $(cd /tmp/v && ls) && git commit -qm "$msg" --allow-empty
+          for i in 1 2 3; do git push -q origin videos && { echo "$msg"; exit 0; }; sleep 20; git pull -q --rebase origin videos; done
+          echo "No pude guardar los videos."; exit 1

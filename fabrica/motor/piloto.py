@@ -263,6 +263,7 @@ def guion_desde_tema(pagina="nivelpro"):
     contexto = ("\n\nLO QUE MEJOR HA FUNCIONADO EN NUESTROS REELS (datos medidos; úsalo para elegir el gancho, el largo y el estilo, "
                 "pero no copies frases y no inventes datos):\n" + aprendido) if aprendido and "pocos reels" not in aprendido else ""
     hechos = {os.path.basename(f).split(".")[0] for f in glob.glob(os.path.join(HECHOS, "*.json"))}
+    hechos |= {os.path.basename(f)[:-5].removeprefix("zz_") for f in glob.glob(os.path.join(COLA, "*.json"))}  # ya en la despensa
     if True:  # siempre: temas_auto pone primero los juegos grandes y saca de la cola los poco conocidos (sin Claude)
         try:
             subprocess.run(["python3", os.path.join(RAIZ, "motor", "temas_auto.py"), "6"], timeout=300)
@@ -318,9 +319,22 @@ def guion_desde_tema(pagina="nivelpro"):
         return f
     return None
 
+def pagina_de_guion(f):
+    try: return json.load(open(f)).get("pagina", "nivelpro")
+    except Exception: return None  # noqa: BLE001
+
 def uno(pagina="nivelpro"):
     pendientes = sorted(glob.glob(os.path.join(COLA, "*.json")))
-    f = pendientes[0] if pendientes else guion_desde_tema(pagina)
+    # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
+    # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
+    propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
+    if propios: f = propios[0]
+    else:
+        try: f = guion_desde_tema(pagina)
+        except Exception as e:  # noqa: BLE001
+            if not pendientes: raise
+            print("Gemini falló (", type(e).__name__, "): uso un guion de la despensa."); f = pendientes[0]
+        if not f and pendientes: f = pendientes[0]
     if not f: return None
     C = json.load(open(f))
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
@@ -336,8 +350,27 @@ def uno(pagina="nivelpro"):
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
     print("HECHO", C["clave"]); return C["clave"]
 
+def despensa(n):
+    """Plan B (17-dic): justo después de que Gemini renueva su cupo (3 am Colombia), escribe n guiones y los
+    deja en reels/cola/. Las corridas que arman reels usan primero esos guiones, así un día con Gemini caído
+    o sin cupo igual salen reels."""
+    escritos, fallas = [], 0
+    for i in range(n + 3):
+        if len(escritos) >= n or fallas >= 2: break
+        pag = ROTACION[i % len(ROTACION)]
+        try:
+            f = guion_desde_tema(pag)
+        except Exception as e:  # noqa: BLE001
+            fallas += 1; print("Gemini no pudo escribir (", type(e).__name__, str(e)[:120], ")"); continue
+        if f: escritos.append(os.path.basename(f)); print("GUION", pag, os.path.basename(f))
+    print("DESPENSA", len(escritos), "guiones nuevos;", len(glob.glob(os.path.join(COLA, "*.json"))), "en total.")
+    with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
+        o.write("guiones=" + str(len(escritos)) + "\n")
+
 def main():
     poner_whatsapp()
+    if len(sys.argv) > 1 and sys.argv[1] == "despensa":
+        return despensa(int(sys.argv[2]) if len(sys.argv) > 2 else 8)
     n = int(os.environ.get("REELS_POR_DIA", "5"))
     hechos, errores, inicio = [], 0, time.time()
     for _ in range(n + 3):  # unos intentos de más por si alguno falla

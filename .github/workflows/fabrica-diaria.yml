@@ -1,0 +1,34 @@
+name: Fabrica de reels - corrida diaria (taller)
+# 3:20 am Colombia, justo después de que Gemini renueva su cupo gratis (3 am):
+# 1) despensa: Gemini deja guiones escritos (plan B si después falla)
+# 2) piloto: reels de Nivel Pro y Game pass bogota (con trucos)
+# 3) errocode: 1 reel   4) kratox: 3 reels
+# Cada parte corre aunque la anterior falle. Nada se publica sin el botón Aprobar.
+on:
+  schedule:
+    - cron: "20 8 * * *"
+  workflow_dispatch:
+concurrency: taller-fabrica
+jobs:
+  despensa:
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: despensa, cantidad: "8" }
+    secrets: inherit
+  piloto:
+    needs: despensa
+    if: always()
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: piloto, cantidad: "6" }
+    secrets: inherit
+  errocode:
+    needs: piloto
+    if: always()
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: errocode, cantidad: "1" }
+    secrets: inherit
+  kratox:
+    needs: errocode
+    if: always()
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: kratox, cantidad: "3" }
+    secrets: inherit
