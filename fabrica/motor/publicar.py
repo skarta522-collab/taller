@@ -88,6 +88,59 @@ def subir_ig(k, ig, tok):
         if st in ("ERROR", "EXPIRED"): raise SystemExit("Instagram no aceptó el video: " + str(st))
     return post(f"{API}/{ig}/media_publish", {"creation_id": cid, "access_token": tok})["id"]
 
+def leer_video(vid, tok):  # 17-dic: estado del reel en Facebook (procesado, publicado o con error); solo lectura
+    url = f"{API}/{vid}?fields=status,published,permalink_url&access_token={urllib.parse.quote(tok)}"
+    try:
+        return json.load(urllib.request.urlopen(url, timeout=30))
+    except urllib.error.HTTPError as e:
+        return {"error_lectura": f"{e.code}: {e.read().decode()[:200]}"}
+    except Exception as e:  # noqa: BLE001
+        return {"error_lectura": str(e)[:200]}
+
+def resumen_video(r):
+    """Devuelve (estado, detalle): estado = listo | procesando | error."""
+    if r.get("error_lectura"): return "error", "no pude leerlo: " + r["error_lectura"]
+    st = r.get("status") or {}
+    vs = st.get("video_status", "?")
+    fases = {f: (st.get(f + "_phase") or {}).get("status", "?") for f in ("uploading", "processing", "publishing")}
+    errores = [e.get("message", "") for f in ("uploading", "processing", "publishing") for e in ((st.get(f + "_phase") or {}).get("errors") or [])]
+    detalle = f"video {vs}, subida {fases['uploading']}, proceso {fases['processing']}, publicación {fases['publishing']}, visible {'sí' if r.get('published') else 'no'}"
+    if errores: detalle += ". Facebook dice: " + " / ".join(errores)[:300]
+    if vs in ("error", "upload_failed", "expired") or "error" in fases.values() or errores: return "error", detalle
+    if r.get("published") and fases["publishing"] == "complete": return "listo", detalle
+    return "procesando", detalle
+
+def esperar_confirmacion(lista, minutos=4):
+    """17-dic: después de publicar, espera a que Facebook confirme cada reel; avisa al celular si lo bloquea o no termina."""
+    import time
+    fin = time.time() + minutos * 60; pend = list(lista)
+    while pend and time.time() < fin:
+        time.sleep(20); quedan = []
+        for (k, vid, tok, pag) in pend:
+            est, det = resumen_video(leer_video(vid, tok))
+            if est == "procesando": quedan.append((k, vid, tok, pag)); continue
+            print("CONFIRMADO" if est == "listo" else "BLOQUEADO", k, NOMBRES.get(pag, pag), "-", det)
+            if est != "listo":
+                avisar("Facebook no mostró un reel en " + NOMBRES.get(pag, pag), f"El reel {k} se subió pero Facebook no lo publicó ({det}). Pásale este aviso a Claude.")
+        pend = quedan
+    for (k, vid, tok, pag) in pend:
+        print("SIN CONFIRMAR", k, NOMBRES.get(pag, pag), "- Facebook sigue procesándolo después de", minutos, "minutos")
+        avisar("Reel sin confirmar en " + NOMBRES.get(pag, pag), f"Facebook sigue procesando el reel {k} después de {minutos} minutos. Si en una hora no aparece en la página, pásale este aviso a Claude.")
+
+def ver_estado(E):
+    """Solo lectura: pregunta a Facebook cómo está cada reel ya publicado y manda un resumen al celular."""
+    FB = paginas_fb(); lineas = []
+    for k, vid in E["publicados"].items():
+        if k.endswith("@ig"): continue
+        base, _, esp = k.partition("@")
+        pag = esp or pagina_de(base)
+        if pag in ("gamepasscolombia",): pag = "nivelpro"
+        if pag not in FB: print("ESTADO", k, "- el token no ve la página", pag); continue
+        r = leer_video(vid, FB[pag][1]); est, det = resumen_video(r)
+        print("ESTADO", est.upper(), k, NOMBRES.get(pag, pag), "-", det, "-", r.get("permalink_url", ""))
+        lineas.append(f"{'✅' if est == 'listo' else '⏳' if est == 'procesando' else '❌'} {NOMBRES.get(pag, pag)}: {base}")
+    if lineas: avisar("Estado de los reels en Facebook", "\n".join(lineas))
+
 def paginas_fb():
     """{pagina: (id, token)} de las páginas que el token puede manejar."""
     out = {}
@@ -160,19 +213,19 @@ def publicar(E):
     if not pend: print("Nada aprobado por publicar."); return
     FB = paginas_fb()
     if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
-    hechas = set()
+    hechas = set(); subidos = []
     for k in pend:  # uno por página en cada horario
         pag = pagina_de(k)
         if pag in hechas: continue
         if pag not in FB: print("El token no maneja la página", NOMBRES.get(pag, pag), "- queda esperando:", k); continue
         vid = subir(k, *FB[pag])
-        E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag)
+        E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag); subidos.append((k, vid, FB[pag][1], pag))
         print("PUBLICADO", k, NOMBRES.get(pag, pag), vid)
-        avisar("Publicado en " + NOMBRES.get(pag, pag), f"El reel {k} ya salió en la página de Facebook {NOMBRES.get(pag, pag)}.")
+        avisar("Subido a " + NOMBRES.get(pag, pag), f"El reel {k} se subió a la página de Facebook {NOMBRES.get(pag, pag)}. Te aviso si Facebook no lo muestra.")
         for esp in ESPEJO.get(pag, []):  # copia en la página espejo (Colombia game pass Ultimate)
             if esp in FB and k + "@" + esp not in E["publicados"]:
                 try:
-                    E["publicados"][k + "@" + esp] = subir(k, *FB[esp], pagina=esp); print("PUBLICADO también en", NOMBRES[esp]); avisar("Publicado en " + NOMBRES[esp], f"El reel {k} también salió en {NOMBRES[esp]}.")
+                    E["publicados"][k + "@" + esp] = subir(k, *FB[esp], pagina=esp); subidos.append((k + "@" + esp, E["publicados"][k + "@" + esp], FB[esp][1], esp)); print("PUBLICADO también en", NOMBRES[esp]); avisar("Publicado en " + NOMBRES[esp], f"El reel {k} también salió en {NOMBRES[esp]}.")
                 except SystemExit as e:
                     print("No salió en", NOMBRES[esp], e)
         if pag in CON_INSTAGRAM and k + "@ig" not in E["publicados"]:
@@ -184,6 +237,7 @@ def publicar(E):
                 except (SystemExit, Exception) as e:  # noqa: BLE001
                     print("No salió en Instagram:", str(e)[:300])
             else: print("La página", NOMBRES[pag], "no tiene Instagram de empresa unido.")
+    if subidos: esperar_confirmacion(subidos)  # 17-dic: confirmar que Facebook de verdad lo muestra
 
 def revisar():  # prueba del token: avisa al celular qué páginas ve (nunca muestra el token)
     if not (os.environ.get("FB_USER_TOKEN") or os.environ.get("FB_PAGE_TOKEN")):
@@ -228,6 +282,7 @@ def revisar():  # prueba del token: avisa al celular qué páginas ve (nunca mue
     else: avisar("El token de Facebook no sirvió", "No veo ninguna página. Revisa los permisos y vuelve a sacar el token.")
 
 E = estado()
+if "estado" in MODOS: ver_estado(E)
 if "revisar" in MODOS: revisar()
 if "recoger" in MODOS: recoger(E)
 if "publicar" in MODOS: publicar(E)
