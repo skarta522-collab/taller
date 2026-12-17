@@ -122,4 +122,28 @@ def publicar():
         json.dump(R, open(REG, "w"), indent=1)
     if not hechos: print("Nada nuevo para TikTok.")
 
-probar() if MODO == "probar" else publicar()  # publicar | iniciar
+def estado():
+    """17-dic (lección): Buffer dice "enviado", pero ¿TikTok lo publicó de verdad? Solo lectura: pregunta a Buffer
+    por cada publicación ya mandada y avisa al celular si quedó con error o sin salir."""
+    if not KEY: print("Falta BUFFER_API_KEY."); return
+    R = json.load(open(REG)) if os.path.exists(REG) else {}
+    q = gql('{ __type(name:"Query"){ fields{ name args{ name type{ name kind ofType{ name } } } } } }')["__type"]["fields"]
+    arg = next((f["args"] for f in q if f["name"] == "post"), None); print("Consulta post de Buffer:", arg)
+    pt = gql('{ __type(name:"Post"){ fields{ name type{ name kind ofType{ name kind } } } } }')["__type"]["fields"]
+    simples = [f["name"] for f in pt if (f["type"].get("kind") in ("SCALAR", "ENUM")) or ((f["type"].get("ofType") or {}).get("kind") in ("SCALAR", "ENUM"))]
+    print("Campos de Post:", simples)
+    pedir = [c for c in ("id", "status", "sentAt", "dueAt", "externalLink", "error", "via", "updatedAt") if c in simples]
+    malos = []
+    for k, v in R.items():
+        if not isinstance(v, dict) or not v.get("buffer"): continue
+        try:
+            x = gql("query($i: PostInput!){ post(input:$i){ %s } }" % " ".join(pedir), {"i": {"id": v["buffer"]}})["post"]
+        except SystemExit as e:
+            print("ESTADO TIKTOK", k, "@" + v.get("tiktok", "?"), "no pude leerlo:", str(e)[:300]); continue
+        st = str((x or {}).get("status", "")).lower()
+        print("ESTADO TIKTOK", k, "@" + v.get("tiktok", "?"), "->", x)
+        if st not in ("sent", "published"): malos.append(f"{k} @{v.get('tiktok')}: {st or 'sin dato'}")
+    if malos: avisar("TikTok: hay reels que no salieron", "\n".join(malos)[:900])
+    else: print("Todo lo mandado figura como publicado en TikTok.")
+
+{"probar": probar, "estado": estado}.get(MODO, publicar)()  # publicar | iniciar | probar | estado

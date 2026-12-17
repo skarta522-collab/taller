@@ -65,7 +65,7 @@ def main():
     # 2) voz gratis (edge-tts) + realce
     asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
-         "lowshelf=g=3:f=180,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,volume=1.3", f"vo_{k}_fx.mp3"])
+         "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=4,acompressor=threshold=-20dB:ratio=4:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
     W = json.load(open(f"vo_{k}_words.json"))
 
     def wt(word, n=1):

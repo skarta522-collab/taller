@@ -35,10 +35,12 @@ subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-f","concat","-safe","0",
 mv=S.get("music_vol",0.14)
 # Voz clara (pedido del dueño 17-dic: "la voz casi no se escucha"): la voz sube y la música + sonido del juego
 # se agachan automáticamente mientras ella habla (sidechain), y vuelven a subir en las pausas.
-fc=f"[0:a]volume={S.get('bed',0.2)}[bed];[1:a]adelay={int(off*1000)}|{int(off*1000)},apad,volume={S.get('voz_vol',1.6)},asplit=2[vo][sc];"
+# 17-dic tarde ("la voz la sentí baja a comparación de la música"): voz 2.2, la música se agacha más fuerte
+# y todo el reel sale a -14 LUFS (el volumen que usan Facebook y TikTok), antes salía a -16.
+fc=f"[0:a]volume={S.get('bed',0.2)}[bed];[1:a]adelay={int(off*1000)}|{int(off*1000)},apad,volume={S.get('voz_vol',2.2)},asplit=2[vo][sc];"
 fc+=f"[3:a]atrim=start={S.get('music_start',0)},asetpts=PTS-STARTPTS,volume='"+("1" if S.get("music_flat") else f"if(gte(t,{main}),{mv}*2.4,{mv})")+"':eval=frame"+("" if S.get("music_flat") else ",afade=t=in:d=1.0")+"[mu];"
-fc+="[bed][mu]amix=inputs=2:duration=first:normalize=0[fondo];[fondo][sc]sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350[fondo2];"
-fc+=f"[fondo2][vo]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={total-0.9}:d=0.9,alimiter=limit=0.95[aout];"
+fc+="[bed][mu]amix=inputs=2:duration=first:normalize=0[fondo];[fondo][sc]sidechaincompress=threshold=0.015:ratio=14:attack=10:release=400[fondo2];"
+fc+=f"[fondo2][vo]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={total-0.9}:d=0.9,loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.95[aout];"
 fc+="[0:v]split=2[s1][s2];[s1]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=26:2,eq=brightness=-0.3[bg];"
 fc+="[s2]scale=-2:760,crop=720:760[fg];"
 fc+=f"[bg][fg]overlay=0:250:enable='lt(t,{main})',vignette=PI/5[c1];"

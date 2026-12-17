@@ -233,7 +233,7 @@ def hacer(clave, g, codigo, tema):
     musica = os.path.join(RAIZ, "musica", random.choice(["suspenso.mp3", "aventura.mp3"]))
     salida = os.path.join(SALIDA, clave + ".mp4")
     # antes amix normalizaba (la voz quedaba a la mitad): ahora voz arriba y música abajo, sin normalizar
-    audio = "[2:a]volume=0.08[m];[1:a]volume=1.5[a];[a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[au]"
+    audio = "[2:a]volume=0.08[m];[1:a]volume=1.5[a];[a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.95[au]"
     if fondo:
         entradas = ["-i", fondo, "-f", "concat", "-safe", "0", "-i", lista, "-i", vo, "-stream_loop", "-1", "-i", musica]
         fc = ("[1:v]fps=30,format=rgba[ov];[0:v][ov]overlay=0:0:shortest=0[vv];[vv]format=yuv420p[v];"
