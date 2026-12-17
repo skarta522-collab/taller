@@ -120,6 +120,10 @@ def esperar_confirmacion(lista, minutos=4):
             est, det = resumen_video(leer_video(vid, tok))
             if est == "procesando": quedan.append((k, vid, tok, pag)); continue
             print("CONFIRMADO" if est == "listo" else "BLOQUEADO", k, NOMBRES.get(pag, pag), "-", det)
+            if est == "listo":  # lección 17-dic: aceptado no es lo mismo que visible; mirarlo como público
+                pub, pdet = se_ve_publico(vid); print("  PÚBLICO", pub.upper(), k, "-", pdet)
+                if pub == "no":
+                    avisar("Reel invisible en " + NOMBRES.get(pag, pag), f"Facebook aceptó el reel {k} pero no se ve como público ({pdet}). Revisa que la app de Meta siga en modo Activo y pásale este aviso a Claude.")
             if est != "listo":
                 avisar("Facebook no mostró un reel en " + NOMBRES.get(pag, pag), f"El reel {k} se subió pero Facebook no lo publicó ({det}). Pásale este aviso a Claude.")
         pend = quedan
@@ -138,8 +142,73 @@ def ver_estado(E):
         if pag not in FB: print("ESTADO", k, "- el token no ve la página", pag); continue
         r = leer_video(vid, FB[pag][1]); est, det = resumen_video(r)
         print("ESTADO", est.upper(), k, NOMBRES.get(pag, pag), "-", det, "-", r.get("permalink_url", ""))
+        pub, pdet = se_ve_publico(vid); print("  PÚBLICO", pub.upper(), k, vid, "-", pdet)
+        try:  # 17-dic: a qué página quedó, privacidad, programado o no
+            x = json.load(urllib.request.urlopen(f"{API}/{vid}?fields=from,created_time,updated_time,privacy,scheduled_publish_time,is_instagram_eligible,post_id,length&access_token={urllib.parse.quote(FB[pag][1])}", timeout=30))
+            print("  DETALLE página usada", FB[pag][0], "| dueño", x.get("from"), "| creado", x.get("created_time"), "| privacidad", x.get("privacy"), "| programado", x.get("scheduled_publish_time"), "| post", x.get("post_id"), "| duración", x.get("length"))
+        except urllib.error.HTTPError as e:
+            print("  DETALLE no se pudo:", e.code, e.read().decode()[:300])
+        vis = vistas(vid, FB[pag][1]); print("  VISTAS", k, vid, vis)
+        if pub == "no": lineas.append(f"🚫 {NOMBRES.get(pag, pag)}: {base} no se ve como público")
         lineas.append(f"{'✅' if est == 'listo' else '⏳' if est == 'procesando' else '❌'} {NOMBRES.get(pag, pag)}: {base}")
+    for pag, (pid, tok) in FB.items():  # lo que Facebook lista como reels de cada página
+        try:
+            rr = json.load(urllib.request.urlopen(f"{API}/{pid}/video_reels?fields=id,created_time,published&limit=10&access_token={urllib.parse.quote(tok)}", timeout=30))
+            print("REELS DE LA PÁGINA", NOMBRES.get(pag, pag), pid, ":", [(v.get("id"), v.get("created_time"), v.get("published")) for v in rr.get("data", [])])
+            for v in rr.get("data", [])[:10]:  # vistas de cada reel de la página (también los viejos, de control)
+                print("  VISTAS", NOMBRES.get(pag, pag), v["id"], v.get("created_time"), vistas(v["id"], tok))
+            pub, pdet = se_ve_publico_pagina(pid); print("  CONTROL página sin sesión", NOMBRES.get(pag, pag), pub, pdet)
+        except urllib.error.HTTPError as e:
+            print("REELS DE LA PÁGINA", NOMBRES.get(pag, pag), "no se pudo:", e.code, e.read().decode()[:200])
+    try:  # la app del token y su modo (en desarrollo, lo publicado solo lo ve quien tiene rol en la app)
+        ut = os.environ.get("FB_USER_TOKEN", "")
+        dt = json.load(urllib.request.urlopen(f"{API}/debug_token?input_token={urllib.parse.quote(ut)}&access_token={urllib.parse.quote(ut)}", timeout=30)).get("data", {})
+        print("APP del token:", dt.get("application"), dt.get("app_id"), "| tipo", dt.get("type"), "| válida", dt.get("is_valid"), "| permisos", dt.get("scopes"))
+        for campos in ("name,link,category", "restrictions", "app_type"):
+            try:
+                a = json.load(urllib.request.urlopen(f"{API}/{dt.get('app_id')}?fields={campos}&access_token={urllib.parse.quote(ut)}", timeout=30)); print("APP", campos, "->", a)
+            except urllib.error.HTTPError as e:
+                print("APP", campos, "no:", e.code, e.read().decode()[:200])
+    except Exception as e:  # noqa: BLE001
+        print("APP no se pudo:", str(e)[:200])
     if lineas: avisar("Estado de los reels en Facebook", "\n".join(lineas))
+
+def vistas(vid, tok):
+    """Reproducciones/impresiones del reel según Facebook (métricas que existan). Muchas horas en 0 = nadie lo está viendo."""
+    out = {}
+    for m in ("fb_reels_total_plays", "blue_reels_play_count", "post_impressions_unique", "total_video_impressions", "total_video_views"):
+        try:
+            r = json.load(urllib.request.urlopen(f"{API}/{vid}/video_insights?metric={m}&access_token={urllib.parse.quote(tok)}", timeout=30))
+            for d in r.get("data", []): out[m] = (d.get("values") or [{}])[0].get("value")
+        except urllib.error.HTTPError:
+            pass
+    return out
+
+def se_ve_publico_pagina(pid):  # control: si ni la página pública abre sin sesión, la prueba sin sesión no sirve desde aquí
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(f"https://www.facebook.com/{pid}", headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0 Safari/537.36"}), timeout=30)
+        return "abre", f"HTTP {r.status}"
+    except urllib.error.HTTPError as e:
+        return "no abre", f"HTTP {e.code}"
+    except Exception as e:  # noqa: BLE001
+        return "no abre", str(e)[:80]
+
+def se_ve_publico(vid):
+    """17-dic (lección): mirar el reel como lo ve cualquiera, sin sesión. Facebook puede aceptar y marcar 'publicado'
+    un reel que nadie ve (p. ej. si la app de Meta está en modo desarrollo). Devuelve (si/no/duda, detalle)."""
+    req = urllib.request.Request(f"https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F{vid}&show_text=false", headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "Accept-Language": "es-CO,es;q=0.9"})
+    try:
+        r = urllib.request.urlopen(req, timeout=30); html = r.read().decode("utf-8", "ignore"); final = r.geturl()
+    except urllib.error.HTTPError as e:  # Facebook a veces rechaza máquinas de GitHub: eso no prueba nada
+        return "duda", f"HTTP {e.code}"
+    except Exception as e:  # noqa: BLE001
+        return "duda", str(e)[:120]
+    if "login" in final and vid not in final: return "duda", "Facebook pide iniciar sesión"
+    if ".mp4" in html or 'property="og:video' in html or ('property="og:title' in html and vid in html): return "si", "se ve sin sesión"
+    if "no está disponible" in html or "isn't available" in html or "not available" in html: return "no", "Facebook dice que no está disponible"
+    return "duda", f"página sin datos del video ({len(html)} letras)"
 
 def paginas_fb():
     """{pagina: (id, token)} de las páginas que el token puede manejar."""
