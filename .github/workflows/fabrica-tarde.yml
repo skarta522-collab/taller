@@ -3,7 +3,7 @@ name: Fabrica de reels - tanda de la tarde (taller)
 # aquí (repo público) los minutos son gratis. Usa primero los guiones guardados; nada se publica sin Aprobar.
 on:
   schedule:
-    - cron: "0 19 * * *"
+    - cron: "7 19 * * *"   # 2:07 pm; a la hora en punto GitHub atrasa o se salta corridas
   workflow_dispatch:
 permissions:
   contents: read
