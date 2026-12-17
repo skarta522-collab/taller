@@ -26,6 +26,13 @@ jobs:
                   print("Llave 2: Google la acepta. Modelos:", [m["name"] for m in json.load(r).get("models", [])][:3])
           except urllib.error.HTTPError as e:
               print("Llave 2: Google respondió", e.code, e.read().decode()[:700].replace(os.environ["GEMINI_API_KEY_2"], "***"))
+          for mod in ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]:
+              req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s" % (mod, os.environ["GEMINI_API_KEY_2"]),
+                    json.dumps({"contents": [{"parts": [{"text": "di hola"}]}]}).encode(), {"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r: print("Llave 2 +", mod, ": responde OK")
+              except urllib.error.HTTPError as e:
+                  print("Llave 2 +", mod, ":", e.code, e.read().decode()[:600].replace(os.environ["GEMINI_API_KEY_2"], "***"))
           # 2) el cambio automático de llave en la fábrica
           from piloto import gemini
           try: r = gemini("Devuelve SOLO este JSON: {\"ok\": true}")
