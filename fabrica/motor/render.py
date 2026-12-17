@@ -55,7 +55,7 @@ def ts(t): return f"{int(t//3600)}:{int(t%3600//60):02d}:{t%60:05.2f}"
 G="&H0077FF00&"; W="&H00FFFFFF&"
 L=["[Script Info]","ScriptType: v4.00+","PlayResX: 720","PlayResY: 1280","","[V4+ Styles]",
 "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-"Style: S,Montserrat ExtraBold,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,6,3,5,20,20,0,1",
+"Style: S,Montserrat ExtraBold,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,7,4,5,20,20,0,1",
 "Style: B,Montserrat ExtraBold,30,&H00000000,&H00000000,&H0077FF00,&H0077FF00,1,0,0,0,100,100,0,0,3,12,0,5,20,20,0,1",
 "Style: VP,Montserrat ExtraBold,40,&H00FFFFFF,&H00FFFFFF,&H00F27718,&H00F27718,1,0,0,0,100,100,0,0,3,22,0,5,20,20,0,1",
 "Style: WA,Montserrat ExtraBold,38,&H00FFFFFF,&H00FFFFFF,&H0066D325,&H0066D325,1,0,0,0,100,100,0,0,3,22,0,5,20,20,0,1","","[Events]","Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
@@ -74,8 +74,9 @@ for gi,g in enumerate(groups):
     for i,x in enumerate(g):
         a=x[1]; b=g[i+1][1] if i+1<len(g) else min(x[2]+0.4,nxt)
         txt=" ".join((r"{\c"+G+r"\fscx115\fscy115}"+y[0]+r"{\c"+W+r"\fscx100\fscy100}") if j==i else y[0] for j,y in enumerate(g))
-        fs=72 if len(" ".join(y[0] for y in g))<=14 else 60
-        ev(a,b,r"{\pos(360,1120)\fs"+str(fs)+"}"+txt)
+        fs=80 if len(" ".join(y[0] for y in g))<=14 else 68
+        # 17-dic: más grandes y más arriba (en 1120 los tapaban el texto y los botones de Facebook/TikTok)
+        ev(a,b,r"{\pos(360,1035)\fs"+str(fs)+"}"+txt)
 e=list(S["end"])+["","","","",""]
 wa="WHATSAPP" in e[2]  # cierre con WhatsApp: botón verde de WhatsApp con el número
 ev(main,total,r"{\pos(360,240)\fs50\c"+G+r"\fad(200,0)}"+e[0])
