@@ -142,15 +142,12 @@ def main():
     if fotos:
         ocupado = [(x["start"], x["end"]) for x in inserts]
         libre = lambda a, b: all(b <= s0 or a >= e0 for s0, e0 in ocupado)
-        ventanas = []
-        a0, b0 = hook + 1.0, rev - 0.6
-        if len(fotos) > 1 and b0 - a0 >= 3.0: ventanas.append((a0 + (b0 - a0) * 0.45, min(b0, a0 + (b0 - a0) * 0.45 + 3.5)))
-        resto = fotos[len(ventanas):]
-        paso = max(2.2, (close - rev) / max(1, len(resto)))
-        for j in range(len(resto)):
-            a = rev + j * paso
-            if a + 1.5 < close: ventanas.append((a, min(close, a + paso - 0.2)))
-        for f, (a, b) in zip(fotos, ventanas):
+        # las fotos se turnan desde que empieza la explicación hasta el cierre: ~4 s de foto y ~1,5 s de video,
+        # así el truco se ve casi todo el tiempo y el tráiler queda de fondo
+        ventanas, t, j = [], hook + 1.0, 0
+        while t + 2.0 < close:
+            ventanas.append((fotos[j % len(fotos)], t, min(close, t + 4.0))); t += 5.5; j += 1
+        for f, a, b in ventanas:
             if libre(a, b): inserts.append({"img": f, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
         print("Imágenes del truco en pantalla:", sum(1 for x in inserts if x["img"].startswith("foto")))
 
