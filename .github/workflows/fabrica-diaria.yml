@@ -8,6 +8,8 @@ on:
   schedule:
     - cron: "20 8 * * *"
   workflow_dispatch:
+permissions:
+  contents: read
 concurrency: taller-fabrica
 jobs:
   despensa:

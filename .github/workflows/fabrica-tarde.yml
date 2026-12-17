@@ -1,0 +1,15 @@
+name: Fabrica de reels - tanda de la tarde (taller)
+# 2:00 pm Colombia: 3 reels más. Antes corría en la fábrica privada y gastaba minutos de la cuenta;
+# aquí (repo público) los minutos son gratis. Usa primero los guiones guardados; nada se publica sin Aprobar.
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: taller-fabrica
+jobs:
+  piloto:
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: piloto, cantidad: "3" }
+    secrets: inherit

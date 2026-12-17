@@ -32,12 +32,12 @@ jobs:
           [ -n "$GEM" ] || { echo "Falta el secreto GEMINI_API_KEY."; exit 1; }
           echo "Claves listas."
       - name: Código público (este repo)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
         with:
           path: codigo
       - name: Datos privados de la fábrica
         id: fab
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
         with:
           repository: skarta522-collab/fabrica-reels
           token: ${{ secrets.FABRICA_LLAVE }}
