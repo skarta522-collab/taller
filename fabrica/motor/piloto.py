@@ -138,11 +138,15 @@ def palabras(t): return [w.strip("¿?¡!.,:;…\"") for w in t.split()]
 
 # Regla del dueño: si algo no funciona o funciona poco, intentar cosas nuevas siempre.
 # 1 de cada CADA reels hechos por Gemini es un EXPERIMENTO con una sola cosa distinta; el medidor lo compara.
-CADA = int(os.environ.get("EXPERIMENTO_CADA", "5"))
+CADA = int(os.environ.get("EXPERIMENTO_CADA", "2"))  # 17-dic: 1 de cada 2, para aprender rápido qué retiene
 EXPERIMENTOS = {
+    # 17-dic, ganchos que le gustan al dueño: pregunta al inicio y la respuesta solo al final (la gente se queda para saberla)
+    "pregunta_respuesta_final": "Abre con una pregunta intrigante de máximo 8 palabras y NO la respondas hasta la última frase antes del cierre; en medio, crea suspenso.",
+    "sabias_este_truco": "Abre con \"¿Sabías este truco para...?\" (di para qué sirve, no cómo se hace) y revela el cómo solo al final.",
+    "lista_al_final": "Abre prometiendo algo concreto (\"3 cosas que...\" o \"el secreto número 1 está al final\") y deja lo mejor para el final.",
+    "corto_15s": "Hazlo muy corto: entre 35 y 45 palabras (unos 15 a 18 segundos), nunca menos de 30 palabras.",
     "gancho_pregunta_directa": "Abre con una pregunta directa al que mira (ej. \"¿Tú sabías esto?\") en vez de los ganchos de siempre.",
     "revelacion_primero": "Empieza mostrando la revelación o lo más impactante en la primera frase, y después explica.",
-    "corto_25s": "Hazlo corto: entre 45 y 60 palabras (unos 25 segundos).",
     "dato_sorprendente": "Abre con un dato o número sorprendente que esté en las notas.",
     "reto_al_publico": "Abre retando al que mira (ej. \"Te reto a encontrar esto\") y cierra preguntando si lo logró.",
     "musica_suspenso": "",  # mismo guion; cambia la música
