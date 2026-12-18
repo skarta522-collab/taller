@@ -436,7 +436,7 @@ def elegir_voz(clave):
     """17-dic (pedido del dueño): probar narradores. Mitad Dalia (la de siempre), y el resto voces colombianas
     (Salomé y Gonzalo). El medidor compara las vistas por narrador. FORZAR_VOZ sirve para reels de prueba."""
     if os.environ.get("FORZAR_VOZ"): return os.environ["FORZAR_VOZ"]
-    return ["dalia", "salome", "dalia", "gonzalo"][sum(map(ord, clave)) % 4]
+    return "dalia"  # 17-dic 6:55 pm: Salomé no le gustó ("se oye robótico"); Dalia hasta que el dueño elija otra voz
 
 def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")
