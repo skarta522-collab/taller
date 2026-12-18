@@ -84,13 +84,17 @@ def post(url, datos=None, cabeceras=None, cuerpo=None):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"Facebook respondió {e.code}: {e.read().decode()[:400]}")
 
-BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"]}
+BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"], "nexseller": ["nexseller"], "mitienda": ["mi tienda digital", "mi tiendita digital", "mitienditadigital", "mitienda"]}
 WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422", "kratox": "573202799422"}  # Kratox usa el 320 (su sí 17-dic 2:40 pm)  # los dos vistos en el botón de cada página
-ESPEJO = {"nivelpro": ["gpultimate"]}  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
-NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode"}
+ESPEJO = {"nivelpro": ["gpultimate"]}
+# 18-dic (su pedido): los reels de juegos aprobados salen también en Nexseller y Mi Tienda Digital (Facebook + su Instagram),
+# un horario DESPUÉS de la página original (cola E["espejo_pend"]), 1 por página y por horario, para no publicar todo al mismo minuto.
+ESPEJO_LUEGO = {"nivelpro": ["nexseller", "mitienda"], "kratox": ["nexseller", "mitienda"]}
+IA_IG = "\n\n🤖 Narración y edición hechas con IA."  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
+NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode", "nexseller": "Nexseller", "mitienda": "Mi Tienda Digital"}
 
 TODAS = []
-CON_INSTAGRAM = {"errocode"}  # páginas cuyo reel aprobado sale también en su Instagram unido (las demás, solo Facebook, como antes)
+CON_INSTAGRAM = {"errocode", "nexseller", "mitienda"}  # páginas cuyo reel aprobado sale también en su Instagram unido (las demás, solo Facebook, como antes)
 
 def instagram_de(pid, tok):
     """Id y usuario del Instagram de empresa unido a la página, o (None, None)."""
@@ -101,12 +105,12 @@ def instagram_de(pid, tok):
     except Exception as e:  # noqa: BLE001
         print("No pude leer el Instagram de la página:", str(e)[:150]); return None, None
 
-def subir_ig(k, ig, tok):
+def subir_ig(k, ig, tok, extra=""):
     """Sube el reel al Instagram por carga directa (no necesita enlace público) y lo publica."""
     import time
     video = traer(V, k)  # si está en Releases, lo baja
     ft = os.path.join(V, k + "_publicacion.txt")
-    txt = (open(ft).read().strip() if os.path.exists(ft) else "")[:2100]
+    txt = ((open(ft).read().strip() if os.path.exists(ft) else "") + extra)[:2100]
     r = post(f"{API}/{ig}/media", {"media_type": "REELS", "upload_type": "resumable", "caption": txt, "access_token": tok})
     cid = r["id"]; datos = open(video, "rb").read()
     post(r.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{cid}", cuerpo=datos,
@@ -310,10 +314,31 @@ def subir(k, pid, tok, pagina=None):
 
 def publicar(E):
     pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
-    if not pend: print("Nada aprobado por publicar."); return
+    cola_esp = E.setdefault("espejo_pend", [])
+    if not pend and not cola_esp: print("Nada aprobado por publicar."); return
     FB = paginas_fb()
     if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
     hechas = set(); subidos = []
+    for item in list(cola_esp):  # espejos que quedaron del horario anterior: 1 por página
+        k, esp = item
+        if esp in hechas: continue
+        if esp not in FB: print("El token no ve la página", NOMBRES.get(esp, esp), "- el espejo de", k, "espera"); continue
+        try:
+            if k + "@" + esp not in E["publicados"]:
+                vid = subir(k, *FB[esp]); E["publicados"][k + "@" + esp] = vid; subidos.append((k + "@" + esp, vid, FB[esp][1], esp))
+                print("PUBLICADO espejo", k, "en", NOMBRES[esp], vid)
+            if esp in CON_INSTAGRAM and k + "@" + esp + "@ig" not in E["publicados"]:
+                ig, usuario = instagram_de(*FB[esp])
+                if ig:
+                    mid = subir_ig(k, ig, FB[esp][1], extra=IA_IG); E["publicados"][k + "@" + esp + "@ig"] = mid
+                    try: pl = json.load(urllib.request.urlopen(f"{API}/{mid}?fields=permalink&access_token={urllib.parse.quote(FB[esp][1])}", timeout=30)).get("permalink", "")
+                    except Exception: pl = ""  # noqa: BLE001
+                    print("PUBLICADO espejo en Instagram @" + str(usuario), mid, pl)
+                    avisar("Publicado en Instagram @" + str(usuario), f"El reel {k} salió en Instagram @{usuario}. {pl}")
+                else: print("La página", NOMBRES[esp], "no tiene Instagram de empresa unido.")
+            cola_esp.remove(item); hechas.add(esp)
+        except (SystemExit, Exception) as e:  # noqa: BLE001
+            print("No salió el espejo", k, "en", NOMBRES.get(esp, esp), ":", str(e)[:300]); hechas.add(esp)
     for k in pend:  # uno por página en cada horario
         pag = pagina_de(k)
         if pag in hechas: continue
@@ -322,6 +347,8 @@ def publicar(E):
         E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag); subidos.append((k, vid, FB[pag][1], pag))
         print("PUBLICADO", k, NOMBRES.get(pag, pag), vid)
         avisar("Subido a " + NOMBRES.get(pag, pag), f"El reel {k} se subió a la página de Facebook {NOMBRES.get(pag, pag)}. Te aviso si Facebook no lo muestra.")
+        for esp in ESPEJO_LUEGO.get(pag, []):
+            if [k, esp] not in cola_esp: cola_esp.append([k, esp])
         for esp in ESPEJO.get(pag, []):  # copia en la página espejo (Colombia game pass Ultimate)
             if esp in FB and k + "@" + esp not in E["publicados"]:
                 try:
