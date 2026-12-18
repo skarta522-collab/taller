@@ -64,9 +64,21 @@ def subir(org, ruta):  # tus: crea y sube en una sola petición (los reels pesan
 YT_CANAL = "6b256cc7b77058c0401345af"  # YouTube "GTA 6 Secrets" en Buffer (18-dic): SOLO reels en inglés (página gta6secrets)
 YT_ACTIVO = os.environ.get("YOUTUBE_ACTIVO") == "si"  # apagado hasta que Jhossep lo confirme (variable de GitHub)
 
-def publicar_yt(asset, texto, titulo):
+YT_ES_ACTIVO = os.environ.get("YOUTUBE_ES_ACTIVO") == "si"  # canal YouTube en español (2ª cuenta de Buffer): apagado hasta su sí
+
+def canal_yt_es():
+    """Canal de YouTube de la 2ª cuenta de Buffer que no sea GTA 6 Secrets ni el árabe. Deja activa la 2ª cuenta."""
+    if len(LLAVES) < 2: return None, None
+    usar(1); org = organizacion()
+    for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
+        nombre = (str(c.get("displayName")) + " " + str(c.get("name"))).lower()
+        if str(c.get("service")).lower() == "youtube" and "secrets" not in nombre and "arab" not in nombre and "عرب" not in nombre:
+            return org, c["id"]
+    return org, None
+
+def publicar_yt(asset, texto, titulo, canal=None):
     q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
-    r = gql(q, {"i": {"channelId": YT_CANAL, "text": texto[:4900], "mode": "shareNow", "schedulingType": "automatic",
+    r = gql(q, {"i": {"channelId": canal or YT_CANAL, "text": texto[:4900], "mode": "shareNow", "schedulingType": "automatic",
                       "needsApproval": False, "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1500}}}],
                       "metadata": {"youtube": {"title": titulo[:95], "categoryId": "20", "privacy": "public", "madeForKids": False,
                                                "notifySubscribers": True, "embeddable": True, "license": "youtube", "isAiGenerated": True}}}})["createPost"]
@@ -153,6 +165,18 @@ def publicar():
         print("ENVIADO A TIKTOK", k, "@" + usuario); avisar("Enviado a TikTok @" + usuario, f"El reel {k} se mandó a TikTok @{usuario} por Buffer.")
         json.dump(R, open(REG, "w"), indent=1)
     if not hechos: print("Nada nuevo para TikTok.")
+    if YT_ES_ACTIVO:  # 18-dic: trucos en español (los originales de Facebook, sin copias) → YouTube Shorts en español, 1 por corrida
+        org2, canal = canal_yt_es()
+        if not canal: print("No encontré el canal de YouTube en español en la 2ª cuenta de Buffer.")
+        for k in (E.get("publicados", {}) if canal else []):
+            if "@" in k or k.startswith("prueba") or (k + "#yt_es") in R or k in futuro or R.get(k, {}).get("viejo"): continue
+            if not (k.startswith("gta6_") or k.startswith("truco_")): continue
+            ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
+            try: pid = publicar_yt(subir(org2, traer(V, k)), texto, (texto.split("\n")[0] or k).strip(), canal)
+            except SystemExit as e: print("No salió en YouTube español", k, e); avisar("YouTube español: no salió " + k, str(e)[:300]); break
+            R[k + "#yt_es"] = {"youtube_es": canal, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+            json.dump(R, open(REG, "w"), indent=1); print("ENVIADO A YOUTUBE ESPAÑOL", k); break
+        usar(0)
 
 def estado():
     """17-dic (lección): Buffer dice "enviado", pero ¿TikTok lo publicó de verdad? Solo lectura: pregunta a Buffer
