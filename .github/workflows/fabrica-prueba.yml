@@ -107,6 +107,8 @@ jobs:
         run: |
           # con un gancho a probar, Gemini escribe uno nuevo (no se usan los guiones guardados; nada de esto se sube a la fábrica)
           [ -n "$FORZAR_EXPERIMENTO" ] && [ "${{ inputs.sin_gemini }}" != "si" ] && rm -f reels/cola/*.json && echo "Guion nuevo con el gancho $FORZAR_EXPERIMENTO."
+          # con juego o truco forzado, la cola no se usa: así sale el truco pedido y no un guion guardado
+          [ -n "$FORZAR_JUEGO$FORZAR_TRUCO" ] && [ "${{ inputs.sin_gemini }}" != "si" ] && rm -f reels/cola/*.json && echo "Truco forzado: $FORZAR_JUEGO / $FORZAR_TRUCO."
           case "$TRABAJO" in
             piloto) cmd="python3 motor/piloto.py" ;;
             kratox) cmd="python3 motor/kratox_diario.py" ;;
