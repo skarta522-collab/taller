@@ -55,6 +55,18 @@ def subir(org, ruta):  # tus: crea y sube en una sola petición (los reels pesan
         except SystemExit as e: print("No pude revisar el estado del video:", e); break
     return a["id"]
 
+YT_CANAL = "6b256cc7b77058c0401345af"  # YouTube "GTA 6 Secrets" en Buffer (18-dic): SOLO reels en inglés (página gta6secrets)
+YT_ACTIVO = os.environ.get("YOUTUBE_ACTIVO") == "si"  # apagado hasta que Jhossep lo confirme (variable de GitHub)
+
+def publicar_yt(asset, texto, titulo):
+    q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
+    r = gql(q, {"i": {"channelId": YT_CANAL, "text": texto[:4900], "mode": "shareNow", "schedulingType": "automatic",
+                      "needsApproval": False, "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1500}}}],
+                      "metadata": {"youtube": {"title": titulo[:95], "categoryId": "20", "privacy": "public", "madeForKids": False,
+                                               "notifySubscribers": True, "embeddable": True, "license": "youtube", "isAiGenerated": True}}}})["createPost"]
+    if r.get("message"): raise SystemExit("Buffer no creó la publicación en YouTube: " + r["message"])
+    return r["post"]["id"]
+
 def publicar_en(canal, asset, texto):
     q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
     r = gql(q, {"i": {"channelId": canal, "text": texto[:2200], "mode": "shareNow", "schedulingType": "automatic",
@@ -110,6 +122,16 @@ def publicar():
         if k.startswith("prueba") or k in R or k in futuro: continue
         if esp and not (esp == "gamepassbogota" and (base.startswith("gta6_") or base.startswith("truco_grand_theft_auto_vi"))): continue  # 18-dic: copias solo de trucos GTA 6 a ultimat7
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
+        if pag == "gta6secrets":  # inglés → YouTube GTA 6 Secrets (nunca los de español)
+            if not YT_ACTIVO or hechos.get("youtube", 0) >= POR: continue
+            ft = os.path.join(V, base + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
+            titulo = (texto.split("\n")[0] or base).strip()
+            try: pid = publicar_yt(subir(org, traer(V, base)), texto, titulo)
+            except SystemExit as e: print("No salió en YouTube", k, e); avisar("YouTube: no salió " + k, str(e)[:300]); continue
+            R[k] = {"youtube": "GTA 6 Secrets", "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+            hechos["youtube"] = hechos.get("youtube", 0) + 1
+            print("ENVIADO A YOUTUBE", k); avisar("Enviado a YouTube GTA 6 Secrets", f"El reel {k} se mandó a YouTube por Buffer.")
+            json.dump(R, open(REG, "w"), indent=1); continue
         usuario = DEST.get(pag)
         if not usuario or hechos.get(usuario, 0) >= POR: continue
         canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
@@ -158,4 +180,15 @@ def cuenta():
     print("CUENTA BUFFER:", (m.split("@")[0] + "@" + m.split("@")[1][:1] + "***") if "@" in m else "?", "| nombre:", a.get("name"))
     print("CANALES TIKTOK:", [c.get("name") or c.get("displayName") for c in canales(organizacion())])
 
-{"probar": probar, "estado": estado, "cuenta": cuenta}.get(MODO, publicar)()  # publicar | iniciar | probar | estado
+def youtube():
+    """Solo mira (18-dic): canales de Buffer (todos) y qué pide YouTube. No publica nada."""
+    org = organizacion()
+    for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
+        print("CANAL:", c.get("service"), "|", c.get("displayName") or c.get("name"), "|", c.get("name"), "| id", c.get("id"))
+    t = tipo("PostInputMetaData")
+    for f in (t or {}).get("inputFields") or []:
+        if "you" in f["name"].lower(): tipo(f["type"].get("name") or (f["type"].get("ofType") or {}).get("name"))
+    for n in ("YoutubePostMetadataInput", "YouTubePostMetadataInput", "YoutubePrivacy", "YoutubeLicense", "YoutubeCategory", "OrganizationLimits", "Service"):
+        tipo(n)
+
+{"probar": probar, "estado": estado, "cuenta": cuenta, "youtube": youtube}.get(MODO, publicar)()  # publicar | iniciar | probar | estado
