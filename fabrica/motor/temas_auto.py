@@ -38,12 +38,23 @@ def video_microsoft(lp):
     return ""
 
 
-def steam(nombre, con_resenas=False):
+def _norm(t):
+    t = t.lower()
+    for a, b in zip("áéíóúñü", "aeiounu"): t = t.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def steam(nombre, con_resenas=False, exacto=False):
     """Tráiler y descripción en Steam (respaldo). Con con_resenas=True devuelve también cuántas reseñas tiene (fama)."""
     try:
         r = bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(nombre))
-        it = (r.get("items") or [None])[0]
-        if not it: return ("", "", 0) if con_resenas else ("", "")
+        # 18-dic: la búsqueda de Steam devuelve el más parecido aunque sea OTRO juego (ej. "Halo: Campaign Evolved" -> MCC).
+        # Solo sirve un resultado que tenga todas las palabras del nombre buscado.
+        quiero = set(_norm(nombre).split())
+        its = r.get("items") or []
+        it = next((i for i in its if _norm(i.get("name", "")) == _norm(nombre)), None) or \
+             (None if exacto else next((i for i in its if quiero <= set(_norm(i.get("name", "")).split()) and len(_norm(i.get("name", "")).split()) <= len(quiero) + 2), None))
+        if not it: print("Steam no tiene", nombre, "(o solo juegos con otro nombre)"); return ("", "", 0) if con_resenas else ("", "")
         d = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={it['id']}")[str(it["id"])]["data"]
         if con_resenas:
             v, n = steam_video(d)
@@ -91,6 +102,7 @@ def video_de(nombre, con_resenas=False):
 
 
 GRANDES = os.path.join(RAIZ, "temas", "juegos_grandes.txt")
+PROXIMOS = os.path.join(RAIZ, "temas", "proximos.txt")  # 18-dic: juegos por salir (nombre | fecha | fecha dicha | plataformas | fuente)
 MIN_RESENAS = 20000  # un juego de la lista de novedades solo entra si es conocido (reseñas en Steam o calificaciones en Xbox)
 
 
@@ -152,6 +164,23 @@ def main():
         temas.append(tema(nombre, video, notas, f"Tráiler oficial de {lp.get('PublisherName') or nombre}"))
         usados.add(clave_de(nombre)); nuevos += 1
         print("Tema nuevo (novedad conocida):", nombre)
+    # 18-dic: juegos PRÓXIMOS a salir (temas/proximos.txt): un tema por corrida, delante, hasta su fecha.
+    # Los pocos conocidos de la lista "próximamente" de Game Pass no entran (aún no tienen calificaciones).
+    import datetime
+    hoy = datetime.date.today().isoformat()
+    proximos = [[x.strip() for x in l.split("|")] for l in open(PROXIMOS) if l.strip() and not l.startswith("#")] if os.path.exists(PROXIMOS) else []
+    for nombre, fecha, dicha, plataformas, fuente in [x for x in proximos if len(x) == 5]:
+        clave = clave_de(nombre).replace("hist_", "prox_", 1)
+        if fecha < hoy or clave in usados: continue
+        video, notas, _ = video_de(nombre, con_resenas=True) if nombre in XBOX_IDS else steam(nombre, True, exacto=True)
+        if not video or len(notas) < 80: print("Próximo sin tráiler o descripción todavía:", nombre); continue
+        delante.insert(0, {"clave": clave, "juego": nombre, "tipo": "historia", "proximo": True, "fecha": fecha,
+                           "tema": f"{nombre} llega el {dicha}: lo que ya sabemos",
+                           "notas": f"JUEGO PRÓXIMO, TODAVÍA NO HA SALIDO. Sale el {dicha} en {plataformas} (fuente: {fuente}). "
+                                    "El gancho dice cuándo sale o hace una pregunta que se responde al final con la fecha. "
+                                    "Nunca digas que ya salió ni que ya se puede jugar. " + notas + " (Fuente: descripción oficial del juego.)",
+                           "credito": f"Tráiler oficial de {nombre}", "video": video, "musica": "aventura"})
+        usados.add(clave); print("Tema nuevo (juego próximo):", nombre, fecha); break
     temas = delante + temas
     os.makedirs(os.path.dirname(TEMAS), exist_ok=True)
     json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)

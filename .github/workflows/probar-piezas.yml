@@ -36,3 +36,19 @@ jobs:
                   print(len(imgs), "imágenes de la wiki:"); [print("  ", u) for u in imgs]
               f = imagenes_foros(None, "Forza Horizon 5" if "forza" in wiki else "GTA 5", buscar, pal)
               print(len(f), "imágenes de foros:"); [print("  ", u) for u in f]'
+      - name: Juegos nuevos y proximos (Steam/Xbox, solo lectura)
+        run: |
+          cd fabrica/motor && python3 -c '
+          import temas_auto as t
+          for n in ["Gears of War: E-Day", "Halo: Campaign Evolved", "Grand Theft Auto VI", "Call of Duty: Black Ops 6", "Sea of Thieves"]:
+              v, d = t.video_de(n); print(n, "->", "video OK" if v else "SIN video", "|", d[:90])
+          v, d, r = t.steam("Fable", True, exacto=True); print("Fable (exacto) ->", "video OK" if v else "SIN video", "|", d[:90])'
+      - name: Trucos de GTA 6 en la wiki
+        run: |
+          cd fabrica/motor && python3 -c '
+          from piloto import wiki_texto, imagenes_wiki
+          for buscar, pal in [("Money Grand Theft Auto VI", ["money", "cash"]), ("Vehicles in GTA VI", ["vehicle", "Leonida"]),
+                              ("Easter eggs in GTA VI", ["easter", "Leonida"])]:
+              w = wiki_texto("gta.fandom.com", buscar, pal)
+              print(buscar, "->", (w[0], len(w[1])) if w else None)
+              if w: print("  imágenes:", len(imagenes_wiki("gta.fandom.com", w[0], pal + [buscar])))'
