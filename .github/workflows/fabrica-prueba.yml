@@ -85,9 +85,14 @@ jobs:
         run: |
           mkdir -p reels/cola
           if [ -n "$GUION" ]; then
-            f=$(ls "reels/cola/$GUION.json" "reels/reserva/$GUION.json" 2>/dev/null | head -1)
-            [ -n "$f" ] || { echo "No existe el guion $GUION"; exit 1; }
-            cp "$f" reels/cola/00_prueba.json && echo "Uso el guion guardado $GUION."; exit 0
+            # varios guiones separados por coma: sale un reel de cada uno en esta misma corrida
+            i=0; for g in $(echo "$GUION" | tr ',' ' '); do
+              f=$(ls "reels/cola/$g.json" "reels/reserva/$g.json" 2>/dev/null | head -1)
+              [ -n "$f" ] || { echo "No existe el guion $g"; continue; }
+              i=$((i+1)); cp "$f" "reels/cola/00_prueba_$(printf %02d $i).json" && echo "Uso el guion guardado $g."
+            done
+            [ "$i" -gt 0 ] || exit 1
+            echo "REELS_N=$i" >> "$GITHUB_ENV"; exit 0
           fi
           case "${{ inputs.trabajo }}" in kratox) g=kratox_black_myth_wukong ;; *) g=hist_forza_horizon_5 ;; esac
           cp "reels/hechos/$g.json" "reels/cola/00_prueba.json" && echo "Uso el guion ya escrito de $g."
@@ -96,7 +101,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}  # llave de respaldo (si existe)
-          REELS_POR_DIA: "1"
+          REELS_POR_DIA: ${{ env.REELS_N || '1' }}
           FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
           FORZAR_SONIDO: ${{ inputs.sonido }}
           FORZAR_VOZ: ${{ inputs.voz }}
