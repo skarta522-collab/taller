@@ -10,9 +10,9 @@ MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inic
     "suspenso": ["suspenso.mp3", 20.32, 0.638],
 }
 VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suena robótica": menos cambio de tono (antes -10%, -10Hz)
-         "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"],
-         # 17-dic: narradores colombianos para probar cuál funciona mejor (el medidor compara por narrador)
-         "salome": ["es-CO-SalomeNeural", "-4%", "+0Hz"], "gonzalo": ["es-CO-GonzaloNeural", "-4%", "-2Hz"]}
+         "jorge": ["es-MX-JorgeNeural", "+6%", "-2Hz"],  # 17-dic 7:15 pm: también elegido (ajuste de la muestra)
+         # 17-dic 7:14 pm: el dueño eligió estas dos (mismo ajuste de las muestras que escuchó)
+         "alonso": ["es-US-AlonsoNeural", "+6%", "+0Hz"], "paloma": ["es-US-PalomaNeural", "+6%", "+0Hz"]}
 CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                   "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
 

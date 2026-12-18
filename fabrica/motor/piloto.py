@@ -520,7 +520,7 @@ def guion_desde_tema(pagina="nivelpro"):
                 print("Truco sin fotos de lo que se nombra, no lo hago:", t["clave"]); t["sin_fotos"] = True
                 json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1); continue
         C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
-             "video": t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"]), "musica": t.get("musica", "aventura"),
+             "video": t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
              "publicacion": g.get("publicacion", ""), "hecho_por": "gemini",
              "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco")}
@@ -539,11 +539,15 @@ def guion_desde_tema(pagina="nivelpro"):
         return f
     return None
 
-def elegir_voz(clave):
-    """17-dic (pedido del dueño): probar narradores. Mitad Dalia (la de siempre), y el resto voces colombianas
-    (Salomé y Gonzalo). El medidor compara las vistas por narrador. FORZAR_VOZ sirve para reels de prueba."""
+def elegir_voz(clave, tipo=None):
+    """17-dic 7:14 pm: el dueño eligió Alonso, Paloma y Jorge como narradores principales, rotando.
+    Dalia queda solo en una minoría de historias (1 de cada 5) para comparar. El medidor compara vistas por narrador.
+    FORZAR_VOZ sirve para reels de prueba."""
     if os.environ.get("FORZAR_VOZ"): return os.environ["FORZAR_VOZ"]
-    return "dalia"  # 17-dic 6:55 pm: Salomé no le gustó ("se oye robótico"); Dalia hasta que el dueño elija otra voz
+    import hashlib
+    n = int(hashlib.md5(str(clave).encode()).hexdigest(), 16)
+    if tipo == "historia" and n % 5 == 0: return "dalia"
+    return ("alonso", "paloma", "jorge")[(n // 5) % 3]
 
 def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")
@@ -560,7 +564,9 @@ def completar(f):
         import temas_auto
         C["video"] = temas_auto.video_de(C["juego"])[0]; cambio = True
         if not C["video"]: print("Sin video para", C["juego"], ": este guion espera."); return False
-    for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "dalia"), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
+    if C.get("voz") in (None, "", "dalia", "salome", "gonzalo") and not C.get("voz_elegida"):  # 17-dic: Alonso/Paloma
+        C["voz"] = elegir_voz(C.get("clave") or os.path.basename(f), C.get("tipo")); C["voz_elegida"] = True; cambio = True
+    for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "alonso"), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
         if not C.get(k) or (k == "cierre" and C[k] != v): C[k] = v; cambio = True  # el cierre siempre el de hoy de la página
     if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
     return True
