@@ -124,7 +124,7 @@ def main():
            "-f", "lavfi", "-t", "1.4", "-i", "anoisesrc=d=1.4:c=pink:r=44100:a=0.5"]
     fc = (f"[0:a]aresample=44100,volume=0.22,afade=t=out:st={hook - 0.3:.3f}:d=0.3[a];"
           f"[1:a]aresample=44100,volume='{vol0}+0.10*t/{bl:.3f}':eval=frame,afade=t=out:st={bl - 0.15:.3f}:d=0.15,adelay={ms(hook)}|{ms(hook)}[b];"
-          f"[2:a]aresample=44100,volume='if(lt(t,2.8),0.18,if(lt(t,{close - rev:.3f}),0.15,0.09))':eval=frame,afade=t=out:st={rl - 0.3:.3f}:d=0.3,adelay={ms(rev)}|{ms(rev)}[c];"
+          f"[2:a]aresample=44100,volume='if(lt(t,2.8),0.12,if(lt(t,{close - rev:.3f}),0.15,0.09))':eval=frame,afade=t=out:st={rl - 0.3:.3f}:d=0.3,adelay={ms(rev)}|{ms(rev)}[c];"
           f"[3:a]aresample=44100,volume=0.22,afade=t=in:d=0.05,adelay={ms(princ)}|{ms(princ)}[d];"
           f"[4:a]asplit=3[k1][k2][k3];[k1]volume=0.9[k1v];[k2]volume=0.7,adelay={ms(rev)}|{ms(rev)}[k2v];[k3]volume=0.5,adelay={ms(princ)}|{ms(princ)}[k3v];"
           f"[5:a]highpass=f=400,volume='0.05+0.25*t/1.4':eval=frame,adelay={ms(rev - 2.2)}|{ms(rev - 2.2)}[r];"
