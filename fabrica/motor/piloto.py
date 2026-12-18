@@ -241,7 +241,7 @@ def foto_wiki(wiki, buscar):
             if u and not re.search(r"\.(svg|gif)(/|\?|$)", u, re.I): return u, r["title"]
     return None
 
-def crear_imagen(descripcion, juego, tipo, destino):
+def crear_imagen(descripcion, juego, tipo, destino, referencia=None):
     """17-dic (el dueño: "tienes Gemini para crear lo que no aparezca"): recrea la cosa con Gemini, solo con el plan gratis.
     Un lugar se recrea como vista ilustrativa, nunca como mapa. True si quedó la imagen."""
     import base64
@@ -249,6 +249,17 @@ def crear_imagen(descripcion, juego, tipo, destino):
     texto = (f"An illustrative in-game style scene of {descripcion} from the video game {juego}. Not a map, no arrows, no text."
              if lugar else f"A high quality in-game style picture of {descripcion} from the video game {juego}, centered, clear background.")
     texto += " No text, no letters, no logos, no watermark."
+    partes = [{"text": texto}]
+    if referencia:  # la foto de la wiki solo como referencia de cómo se ve: la imagen que sale es nueva
+        try:
+            import base64 as b64
+            with urllib.request.urlopen(urllib.request.Request(referencia, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+                datos, tipo_mime = r.read(), (r.headers.get("Content-Type") or "image/jpeg").split(";")[0]
+            if tipo_mime.startswith("image/") and len(datos) < 6_000_000:
+                partes = [{"inlineData": {"mimeType": tipo_mime, "data": b64.b64encode(datos).decode()}},
+                          {"text": "Use the attached picture only as a reference of what it looks like. Create a NEW original image "
+                                   "(new angle and composition, do not copy it). " + texto}]
+        except Exception as e: print("Referencia no bajó:", str(e)[:60])  # noqa: BLE001
     for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip())):
         if not k or k in _LLAVES_MALAS: continue
         try:
@@ -257,7 +268,7 @@ def crear_imagen(descripcion, juego, tipo, destino):
         modelos = sorted([m["name"].split("/")[-1] for m in lista if "image" in m["name"] and "flash" in m["name"] and "imagen" not in m["name"]
                           and "generateContent" in m.get("supportedGenerationMethods", [])], reverse=True)
         for modelo in modelos:
-            cuerpo = {"contents": [{"parts": [{"text": texto}]}], "generationConfig": {"responseModalities": ["IMAGE"]}}
+            cuerpo = {"contents": [{"parts": partes}], "generationConfig": {"responseModalities": ["IMAGE"]}}
             try:
                 r = _web_llave(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent", k, cuerpo)
             except urllib.error.HTTPError as e:
@@ -287,12 +298,12 @@ def escenas_del_truco(texto, t):
         try: f = foto_wiki(t.get("wiki", ""), x.get("buscar", ""))
         except Exception as er: print("Wiki sin foto de", x.get("buscar"), str(er)[:60])  # noqa: BLE001
         esc = {"palabra": dichas.get(pal.lower(), pal), "etiqueta": (x.get("etiqueta") or x.get("buscar", ""))[:30], "tipo": x.get("tipo", "")}
-        if f:
+        # 17-dic (el dueño): crear imágenes propias tomando de referencia lo que hay en la red; la foto sola es el respaldo
+        ruta = os.path.join("reels", "fotos", t["clave"], f"{i}.png")
+        if crear_imagen(x.get("dibujo") or x.get("buscar", ""), t["juego"], x.get("tipo", ""), os.path.join(RAIZ, ruta), f[0] if f else None):
+            esc["img"] = ruta; esc["recreada"] = True; esc["referencia"] = f[1] if f else ""
+        elif f:
             esc["img"] = f[0]; esc["fuente"] = "wiki: " + f[1]
-        else:
-            ruta = os.path.join("reels", "fotos", t["clave"], f"{i}.png")
-            if crear_imagen(x.get("dibujo") or x.get("buscar", ""), t["juego"], x.get("tipo", ""), os.path.join(RAIZ, ruta)):
-                esc["img"] = ruta; esc["recreada"] = True
         if "img" not in esc:
             print("No hay foto ni recreación de", esc["etiqueta"], "- no hago este guion"); return None
         salida.append(esc)
@@ -419,9 +430,7 @@ def nuevo_truco(temas, hechos):
             except Exception as e: print("Imágenes de la wiki no respondieron:", str(e)[:100]); imgs = []  # noqa: BLE001
             if len(imgs) < 4: imgs += [u for u in imagenes_foros(gs, g, c.get("buscar", ""), c.get("palabras", [])) if u not in imgs]
             imgs = imgs[:4]
-            if len(imgs) < 2:
-                print("Sin imágenes del truco en wiki ni foros (", len(imgs), "): lo salto y busco otro:", c.get("truco")); continue
-            print("Imágenes del truco:", len(imgs))
+            print("Fotos de referencia del truco:", len(imgs), "(cada cosa que nombre la voz se busca o se crea después, una por una)")
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
             if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
             fuentes = [f"Wiki de jugadores {p['wiki']} ({w[0]})"] + ([f"Guía de Steam \"{gs[0]}\" de {gs[1]}"] if gs else [])

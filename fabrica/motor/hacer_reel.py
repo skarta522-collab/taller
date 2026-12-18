@@ -133,7 +133,7 @@ def main():
         if os.path.exists(os.path.join(RAIZ, u)): shutil.copy(os.path.join(RAIZ, u), crudo)
         else:
             with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r: open(crudo, "wb").write(r.read())
-        open(f"etq{i}.txt", "w").write(etiqueta.upper() + ("  (RECREACIÓN)" if recreada else ""))
+        open(f"etq{i}.txt", "w").write(etiqueta.upper() + ("  (ILUSTRACIÓN)" if recreada == "lugar" else ""))
         fuente = next((f for f in (os.path.expanduser("~/.fonts/Montserrat-ExtraBold.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.exists(f)), "")
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-vf",
              "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,"
@@ -147,7 +147,7 @@ def main():
             except SystemExit: print("La voz no dijo", x["palabra"], "- quito esa escena")
         E.sort(key=lambda z: z[0])
         for i, (a, x) in enumerate(E):
-            img = foto(x["img"], i, x.get("etiqueta", ""), x.get("recreada"))  # si falla, el reel se cae: mejor que mostrar otra cosa
+            img = foto(x["img"], i, x.get("etiqueta", ""), "lugar" if x.get("recreada") and x.get("tipo") in ("nivel", "lugar") else "")  # si falla, el reel se cae: mejor que mostrar otra cosa
             sig = E[i + 1][0] - 0.1 if i + 1 < len(E) else close
             b = min(max(a + 2.5, sig), a + 6.0, close)
             if b - a >= 1.0: inserts.append({"img": img, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
