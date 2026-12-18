@@ -133,7 +133,7 @@ def main():
 
     # 4b) 17-dic: lo que dice la voz se ve en pantalla. Cada escena (el arma, el vehículo, el nivel...) sale con su foto y su
     # nombre justo cuando la voz la nombra, hasta la siguiente. Si una foto no baja, el reel no se hace (no se muestra algo que no es).
-    def foto(u, i, etiqueta, recreada):
+    def foto(u, i, etiqueta, recreada, marca=False):
         crudo = f"foto{i}_raw"
         if os.path.exists(os.path.join(RAIZ, u)): shutil.copy(os.path.join(RAIZ, u), crudo)
         else:
@@ -144,6 +144,11 @@ def main():
              "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,"
              f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize=30:fontcolor=0x39FF88:x=(w-tw)/2:y=455,"
              "pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
+        if marca:  # 18-dic: mapa de una guía: el punto queda en el centro; se marca grande para que se vea en el celular
+            from PIL import Image, ImageDraw
+            im = Image.open(f"foto{i}.png").convert("RGB"); d = ImageDraw.Draw(im); x, y = 346, 256
+            for r, w, col in [(46, 12, (0, 0, 0)), (46, 7, (255, 40, 40))]: d.ellipse((x - r, y - r, x + r, y + r), outline=col, width=w)
+            im.save(f"foto{i}.png")
         return f"foto{i}.png"
     if C.get("escenas"):
         E = []
@@ -152,7 +157,7 @@ def main():
             except SystemExit: print("La voz no dijo", x["palabra"], "- quito esa escena")
         E.sort(key=lambda z: z[0])
         for i, (a, x) in enumerate(E):
-            img = foto(x["img"], i, x.get("etiqueta", ""), "lugar" if x.get("recreada") and x.get("tipo") in ("nivel", "lugar") else "")  # si falla, el reel se cae: mejor que mostrar otra cosa
+            img = foto(x["img"], i, x.get("etiqueta", ""), "lugar" if x.get("recreada") and x.get("tipo") in ("nivel", "lugar") else "", x.get("marca", False))  # si falla, el reel se cae: mejor que mostrar otra cosa
             sig = E[i + 1][0] - 0.1 if i + 1 < len(E) else close
             b = min(max(a + 2.5, sig), a + 6.0, close)
             if b - a >= 1.0: inserts.append({"img": img, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
