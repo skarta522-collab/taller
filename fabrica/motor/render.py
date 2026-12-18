@@ -80,6 +80,8 @@ L=["[Script Info]","ScriptType: v4.00+","PlayResX: 720","PlayResY: 1280","","[V4
 def ev(a,b,txt,layer=1,st="S"): L.append(f"Dialogue: {layer},{ts(a)},{ts(b)},{st},,0,0,0,,{txt}")
 ev(0,main,r"{\pos(360,110)\fad(200,0)}"+S["series"],2,"B")
 ev(0,main,r"{\pos(360,180)\fs46\fad(200,0)}"+S["title"])
+if S.get("portada"):  # 18-dic (su pedido): cartel grande en el primer segundo, p. ej. "TRUCO PARA GTA 6", para enganchar
+    ev(0,1.9,r"{\pos(360,600)\fs78\fscx70\fscy70\t(0,160,\fscx108\fscy108)\t(160,300,\fscx100\fscy100)\fad(0,250)}"+S["portada"],4,"B")
 for c in S.get("cards",[]): ev(c[1],c[2],r"{\pos(360,"+str(c[3] if len(c)>3 else 960)+r")\fs34\fad(120,80)}"+c[0],3,"B")
 ws=[[script[k].upper(),T[k][0]+off,T[k][1]+off] for k in range(len(script))]
 groups=[];cur=[]

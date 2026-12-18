@@ -16,6 +16,13 @@ VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suen
 CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                   "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
 
+CORTOS = {"grand theft auto vi": "GTA 6", "grand theft auto v": "GTA 5", "red dead redemption 2": "RDR 2", "call of duty: black ops 7": "BLACK OPS 7", "forza horizon 5": "FORZA HORIZON 5"}
+def portada(C):  # 18-dic: "TRUCO PARA GTA 6" grande al arrancar (solo trucos)
+    if C.get("tipo") != "truco" and not str(C.get("serie", "")).upper().startswith("TRUCO"): return ""
+    j = str(C.get("juego", "")).strip(); c = CORTOS.get(j.lower(), j.upper())
+    if len(c) > 18: c = c.split(":")[0][:18].strip()
+    return ("TRUCO PARA\\N" + c) if c else "TRUCO"
+
 def run(cmd): subprocess.run(cmd, check=True)
 def dur(f): return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
 
@@ -185,7 +192,7 @@ def main():
         fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
         return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 960)]
     S = {"key": k, "vo": vo, "words": f"vo_{k}_words.json", "logo": LOGO, "logo_w": 520, "bed": C.get("sonido_juego", 0.2),
-         "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"),
+         "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"), "portada": portada(C),
          "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRE_DEFECTO),
          "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
          "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])],
