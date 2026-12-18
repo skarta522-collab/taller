@@ -200,6 +200,28 @@ def main():
                                     "Nunca digas que ya salió ni que ya se puede jugar. " + notas + " (Fuente: descripción oficial del juego.)",
                            "credito": f"Tráiler oficial de {nombre}", "video": video, "musica": "aventura"})
         usados.add(clave); print("Tema nuevo (juego próximo):", nombre, fecha); break
+    # 18-dic: clips PROPIOS del dueño (Xbox -> OneDrive). Juega de todo: si el clip es de un juego famoso que no está en la lista,
+    # se arma un reel de historia de ese juego con su clip (1 por corrida). Juegos poco conocidos se saltan.
+    try:
+        import subprocess
+        raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=raiz, capture_output=True, timeout=120, check=True)
+        indice = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=raiz, capture_output=True, text=True, check=True).stdout)
+    except Exception: indice = []  # noqa: BLE001
+    usados_f = os.path.join(os.path.dirname(TEMAS), "clips_usados.txt")
+    clips_usados = set(open(usados_f).read().split()) if os.path.exists(usados_f) else set()
+    for c in indice:
+        nombre = c.get("juego") or ""
+        if c["archivo"] in clips_usados or not nombre or clave_de(nombre) in claves_grandes: continue  # los de la lista los toma piloto
+        clave = clave_de(nombre).replace("hist_", "clip_", 1)
+        if clave in usados: continue
+        _, notas, fama = video_de(nombre, con_resenas=True) if nombre in XBOX_IDS else steam(nombre, True, exacto=True)
+        if nombre not in XBOX_IDS and fama < 20000: print("Clip de un juego poco conocido, se salta:", nombre, fama); continue
+        if len(notas) < 80: print("Clip sin descripción oficial del juego:", nombre); continue
+        delante.insert(0, {"clave": clave, "juego": nombre, "tipo": "historia", "tema": f"La historia que no te han contado de {nombre}",
+                           "notas": notas + " (Fuente: descripción oficial del juego.) El video es una partida real del dueño en su Xbox.",
+                           "credito": "", "video": "rama:clips-xbox/" + c["archivo"], "musica": "aventura"})
+        open(usados_f, "a").write(c["archivo"] + "\n"); usados.add(clave); print("Tema nuevo con clip propio de Xbox:", nombre); break
     temas = delante + temas
     os.makedirs(os.path.dirname(TEMAS), exist_ok=True)
     json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)

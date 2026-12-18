@@ -523,7 +523,7 @@ def guion_desde_tema(pagina="nivelpro"):
                 print("Truco sin fotos de lo que se nombra, no lo hago:", t["clave"]); t["sin_fotos"] = True
                 json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1); continue
         C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
-             "video": (t.get("tipo") == "historia" and clip_xbox(t.get("juego"))) or t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
+             "video": (t.get("tipo") == "historia" and not t["video"].startswith("rama:") and clip_xbox(t.get("juego"))) or t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
              "publicacion": g.get("publicacion", ""), "hecho_por": "gemini",
              "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco")}
