@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       voz:
-        description: "Narrador: vacío (lo decide la fábrica), dalia, salome o gonzalo"
+        description: "Narrador: vacío (lo decide la fábrica), alonso, paloma, jorge o dalia"
         required: false
         default: ""
       juego:
