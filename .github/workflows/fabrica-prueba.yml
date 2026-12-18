@@ -34,6 +34,10 @@ on:
         description: "Truco a hacer (vacío = lo decide la fábrica)"
         required: false
         default: ""
+      guion:
+        description: "Guion guardado a probar (nombre sin .json, de la cola o la reserva). Vacío = el de siempre"
+        required: false
+        default: ""
       sin_gemini:
         description: "Rehacer un guion ya escrito (sirve aunque Gemini esté sin cupo)"
         type: choice
@@ -77,9 +81,16 @@ jobs:
       - name: Guion ya escrito (si se pidió sin Gemini)
         if: inputs.sin_gemini == 'si'
         working-directory: f
+        env: {GUION: "${{ inputs.guion }}"}
         run: |
+          mkdir -p reels/cola
+          if [ -n "$GUION" ]; then
+            f=$(ls "reels/cola/$GUION.json" "reels/reserva/$GUION.json" 2>/dev/null | head -1)
+            [ -n "$f" ] || { echo "No existe el guion $GUION"; exit 1; }
+            cp "$f" reels/cola/00_prueba.json && echo "Uso el guion guardado $GUION."; exit 0
+          fi
           case "${{ inputs.trabajo }}" in kratox) g=kratox_black_myth_wukong ;; *) g=hist_forza_horizon_5 ;; esac
-          mkdir -p reels/cola && cp "reels/hechos/$g.json" "reels/cola/00_prueba.json" && echo "Uso el guion ya escrito de $g."
+          cp "reels/hechos/$g.json" "reels/cola/00_prueba.json" && echo "Uso el guion ya escrito de $g."
       - name: Armar 1 reel (aquí solo sale un resumen)
         working-directory: f
         env:
