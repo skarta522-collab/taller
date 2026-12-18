@@ -52,3 +52,18 @@ jobs:
               w = wiki_texto("gta.fandom.com", buscar, pal)
               print(buscar, "->", (w[0], len(w[1])) if w else None)
               if w: print("  imágenes:", len(imagenes_wiki("gta.fandom.com", w[0], pal + [buscar])))'
+      - name: Tráiler de GTA 6 en la tienda Xbox (diagnóstico, solo lectura)
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          UA = {"User-Agent": "Mozilla/5.0 (fabrica de reels)"}
+          def bajar(u):
+              with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=40) as r: return json.loads(r.read())
+          p = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9NL3WWNZLZZN&market=CO&languages=es-co,es-mx,en-us")["Products"][0]
+          for lp in p.get("LocalizedProperties", []):
+              print(lp.get("Language"), lp.get("ProductTitle"), "videos:", [(v.get("VideoPurpose"), (v.get("Uri") or "")[:70]) for v in lp.get("Videos") or []][:6])
+          print("claves:", [k for k in p.get("LocalizedProperties", [{}])[0].keys()])
+          s = bajar("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=CO&languages=es-co&query=grand%20theft%20auto%20vi&productFamilyNames=Games")
+          for r in s.get("Results", []):
+              for q in r.get("Products", []): print("sugerido:", q.get("ProductId"), q.get("Title"))
+          PY
