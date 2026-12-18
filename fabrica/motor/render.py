@@ -56,9 +56,12 @@ elif modo=="mixto":
         if cerca and i<len(clipsegs)-2: ventanas.append((t,min(t+d,main)))
         t+=d
 zoom="+".join(f"between(t,{a:.2f},{b-0.01:.2f})" for a,b in ventanas) or "0"
-fc+="[0:v]split=3[s1][s2][s3];[s1]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=26:2,eq=brightness=-0.3[bg];"
-fc+="[s2]scale=720:-2[fgw];[s3]scale=-2:760,crop=720:760[fgz];"
-fc+=f"[bg][fgw]overlay=0:630-h/2:enable='lt(t,{main})'[c0];[c0][fgz]overlay=0:250:enable='{zoom}',vignette=PI/5[c1];"
+# 18-dic (medidor: la gente se queda 2,5 a 4,5 s y se va): los primeros segundos llenan TODA la pantalla,
+# sin franjas borrosas, para que el arranque se vea como un video nativo y no como un tráiler pegado.
+LLENO=min(S.get("lleno",3.2),main)
+fc+="[0:v]split=4[s1][s2][s3][s4];[s1]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=26:2,eq=brightness=-0.3[bg];"
+fc+="[s2]scale=720:-2[fgw];[s3]scale=-2:760,crop=720:760[fgz];[s4]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280[full];"
+fc+=f"[bg][fgw]overlay=0:630-h/2:enable='lt(t,{main})'[c0];[c0][fgz]overlay=0:250:enable='{zoom}'[c0b];[c0b][full]overlay=0:0:enable='lt(t,{LLENO:.2f})',vignette=PI/5[c1];"
 fc+=f"[2:v]scale={S.get('logo_w',520)}:-1[lg];[c1][lg]overlay=(W-w)/2:330:enable='gte(t,{main})'[c3];"
 last="c3"
 if S.get("blackout"):
