@@ -90,6 +90,8 @@ ESPEJO = {"nivelpro": ["gpultimate"]}
 # 18-dic (su pedido): los reels de juegos aprobados salen también en Nexseller y Mi Tienda Digital (Facebook + su Instagram),
 # un horario DESPUÉS de la página original (cola E["espejo_pend"]), 1 por página y por horario, para no publicar todo al mismo minuto.
 ESPEJO_LUEGO = {"nivelpro": ["nexseller", "mitienda"], "kratox": ["nexseller", "mitienda"]}
+def es_truco_gta6(k):  # 18-dic (su "Sí, en todas"): los trucos de GTA 6 salen en todas las páginas de juegos
+    return k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")
 IA_IG = "\n\n🤖 Narración y edición hechas con IA."  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
 NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode", "nexseller": "Nexseller", "mitienda": "Mi Tienda Digital"}
 
@@ -319,9 +321,10 @@ def publicar(E):
     FB = paginas_fb()
     if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
     hechas = set(); subidos = []
+    hechas_esp = set()  # el espejo no le quita el turno al reel propio de esa página
     for item in list(cola_esp):  # espejos que quedaron del horario anterior: 1 por página
         k, esp = item
-        if esp in hechas: continue
+        if esp in hechas_esp: continue
         if esp not in FB: print("El token no ve la página", NOMBRES.get(esp, esp), "- el espejo de", k, "espera"); continue
         try:
             if k + "@" + esp not in E["publicados"]:
@@ -336,9 +339,9 @@ def publicar(E):
                     print("PUBLICADO espejo en Instagram @" + str(usuario), mid, pl)
                     avisar("Publicado en Instagram @" + str(usuario), f"El reel {k} salió en Instagram @{usuario}. {pl}")
                 else: print("La página", NOMBRES[esp], "no tiene Instagram de empresa unido.")
-            cola_esp.remove(item); hechas.add(esp)
+            cola_esp.remove(item); hechas_esp.add(esp)
         except (SystemExit, Exception) as e:  # noqa: BLE001
-            print("No salió el espejo", k, "en", NOMBRES.get(esp, esp), ":", str(e)[:300]); hechas.add(esp)
+            print("No salió el espejo", k, "en", NOMBRES.get(esp, esp), ":", str(e)[:300]); hechas_esp.add(esp)
     for k in pend:  # uno por página en cada horario
         pag = pagina_de(k)
         if pag in hechas: continue
@@ -347,7 +350,7 @@ def publicar(E):
         E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag); subidos.append((k, vid, FB[pag][1], pag))
         print("PUBLICADO", k, NOMBRES.get(pag, pag), vid)
         avisar("Subido a " + NOMBRES.get(pag, pag), f"El reel {k} se subió a la página de Facebook {NOMBRES.get(pag, pag)}. Te aviso si Facebook no lo muestra.")
-        for esp in ESPEJO_LUEGO.get(pag, []):
+        for esp in ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else []):
             if [k, esp] not in cola_esp: cola_esp.append([k, esp])
         for esp in ESPEJO.get(pag, []):  # copia en la página espejo (Colombia game pass Ultimate)
             if esp in FB and k + "@" + esp not in E["publicados"]:

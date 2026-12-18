@@ -105,16 +105,18 @@ def publicar():
     org = organizacion(); tt = canales(org)
     hechos = {}
     for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
-        if "@" in k or k.startswith("prueba") or k in R: continue
-        f = os.path.join(V, k + "_pagina.txt"); pag = open(f).read().strip() if os.path.exists(f) else "nivelpro"
+        base, _, esp = k.partition("@")
+        if k.startswith("prueba") or k in R: continue
+        if esp and not (esp == "gamepassbogota" and (base.startswith("gta6_") or base.startswith("truco_grand_theft_auto_vi"))): continue  # 18-dic: copias solo de trucos GTA 6 a ultimat7
+        f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
         if not usuario or hechos.get(usuario, 0) >= POR: continue
         canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
         if not canal: print("Buffer no tiene conectado", usuario, "- queda esperando:", k); continue
-        ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
-        from llamado import con_llamado; texto = con_llamado(texto, k, pag)  # pregunta + seguir (17-dic)
+        ft = os.path.join(V, base + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
+        from llamado import con_llamado; texto = con_llamado(texto, base, pag)  # pregunta + seguir (17-dic)
         try:
-            pid = publicar_en(canal["id"], subir(org, traer(V, k)), texto)
+            pid = publicar_en(canal["id"], subir(org, traer(V, base)), texto)
         except SystemExit as e:
             print("No salió en TikTok", usuario, k, e); avisar("TikTok: no salió " + k, str(e)[:300]); continue
         R[k] = {"tiktok": usuario, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
@@ -147,4 +149,12 @@ def estado():
     if malos: avisar("TikTok: hay reels que no salieron", "\n".join(malos)[:900])
     else: print("Todo lo mandado figura como publicado en TikTok.")
 
-{"probar": probar, "estado": estado}.get(MODO, publicar)()  # publicar | iniciar | probar | estado
+def cuenta():
+    """Con qué correo está la cuenta de Buffer (se muestra a medias, solo para saber cuál es) y sus canales de TikTok."""
+    try: a = gql("{ account { email name } }")["account"]
+    except SystemExit as e: print("Buffer no dio el correo:", str(e)[:200]); a = {}
+    m = a.get("email") or ""
+    print("CUENTA BUFFER:", (m.split("@")[0] + "@" + m.split("@")[1][:1] + "***") if "@" in m else "?", "| nombre:", a.get("name"))
+    print("CANALES TIKTOK:", [c.get("name") or c.get("displayName") for c in canales(organizacion())])
+
+{"probar": probar, "estado": estado, "cuenta": cuenta}.get(MODO, publicar)()  # publicar | iniciar | probar | estado
