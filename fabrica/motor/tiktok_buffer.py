@@ -171,7 +171,7 @@ def publicar():
         if not canal: print("No encontré el canal de YouTube en español en la 2ª cuenta de Buffer.")
         for k in (E.get("publicados", {}) if canal else []):
             if "@" in k or k.startswith("prueba") or (k + "#yt_es") in R or k in futuro or R.get(k, {}).get("viejo"): continue
-            if not (k.startswith("gta6_") or k.startswith("truco_")): continue
+            if not (k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")): continue  # 18-dic: canales SOLO de GTA 6
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
             try: pid = publicar_yt(subir(org2, traer(V, k)), texto, (texto.split("\n")[0] or k).strip(), canal)
             except SystemExit as e: print("No salió en YouTube español", k, e); avisar("YouTube español: no salió " + k, str(e)[:300]); break
