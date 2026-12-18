@@ -477,7 +477,9 @@ def guion_desde_tema(pagina="nivelpro"):
             print("No pude buscar temas nuevos:", str(e)[:120])
     quiere_truco = pagina in TRUCOS_PAGINAS
     # 17-dic: un truco solo sirve si muestra el truco (imágenes de la wiki, mapa, momentos o gameplay propio), no solo el tráiler
-    muestra = lambda t: t.get("tipo") != "truco" or (not t.get("sin_fotos") and (not t.get("auto_truco") or t.get("imagenes") or t.get("mapa") or t.get("momentos")))
+    # Un truco nuevo ya no necesita fotos antes del guion: cada cosa que nombra la voz
+    # se busca o se crea despues (escenas). Solo se salta si ya fallo eso (sin_fotos).
+    muestra = lambda t: t.get("tipo") != "truco" or not t.get("sin_fotos")
     if quiere_truco and (os.environ.get("FORZAR_JUEGO") or not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and t["clave"] not in hechos for t in temas)):
         try: nuevo_truco(temas, hechos)
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
