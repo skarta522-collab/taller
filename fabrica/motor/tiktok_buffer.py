@@ -14,6 +14,12 @@ from guardar_video import traer
 
 V = sys.argv[1]; MODO = sys.argv[2] if len(sys.argv) > 2 else "probar"
 KEY = os.environ.get("BUFFER_API_KEY", "")
+LLAVES = [x for x in (KEY, os.environ.get("BUFFER_API_KEY_2", "")) if x]  # 18-dic: 2ª cuenta de Buffer (canal en árabe y otros)
+
+def usar(n):
+    """Cambia a la cuenta de Buffer número n (0 = la de siempre, 1 = BUFFER_API_KEY_2)."""
+    global KEY
+    KEY = LLAVES[n]
 TEMA = os.environ.get("NTFY_TEMA", "")
 API = "https://api.buffer.com"; SUBIDAS = "https://uploads.buffer.com/uploads"
 REG = os.path.join(V, "tiktok.json")
@@ -181,10 +187,12 @@ def cuenta():
     print("CANALES TIKTOK:", [c.get("name") or c.get("displayName") for c in canales(organizacion())])
 
 def youtube():
-    """Solo mira (18-dic): canales de Buffer (todos) y qué pide YouTube. No publica nada."""
-    org = organizacion()
-    for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
-        print("CANAL:", c.get("service"), "|", c.get("displayName") or c.get("name"), "|", c.get("name"), "| id", c.get("id"))
+    """Solo mira (18-dic): canales de Buffer (todos, de las dos cuentas) y qué pide YouTube. No publica nada."""
+    for n in range(len(LLAVES)):
+        usar(n); org = organizacion()
+        for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
+            print(f"CUENTA {n + 1} CANAL:", c.get("service"), "|", c.get("displayName") or c.get("name"), "|", c.get("name"), "| id", c.get("id"))
+    usar(0)
     t = tipo("PostInputMetaData")
     for f in (t or {}).get("inputFields") or []:
         if "you" in f["name"].lower(): tipo(f["type"].get("name") or (f["type"].get("ofType") or {}).get("name"))
