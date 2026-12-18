@@ -66,13 +66,14 @@ YT_ACTIVO = os.environ.get("YOUTUBE_ACTIVO") == "si"  # apagado hasta que Jhosse
 
 YT_ES_ACTIVO = os.environ.get("YOUTUBE_ES_ACTIVO") == "si"  # canal YouTube en español (2ª cuenta de Buffer): apagado hasta su sí
 
+YT_ES_NOMBRE = os.environ.get("YOUTUBE_ES_NOMBRE") or "Secretos de GTA 6"  # nombre exacto del canal en español (2ª cuenta)
+
 def canal_yt_es():
-    """Canal de YouTube de la 2ª cuenta de Buffer que no sea GTA 6 Secrets ni el árabe. Deja activa la 2ª cuenta."""
+    """Canal de YouTube en español de la 2ª cuenta de Buffer, por nombre exacto. Deja activa la 2ª cuenta."""
     if len(LLAVES) < 2: return None, None
     usar(1); org = organizacion()
     for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
-        nombre = (str(c.get("displayName")) + " " + str(c.get("name"))).lower()
-        if str(c.get("service")).lower() == "youtube" and "secrets" not in nombre and "arab" not in nombre and not any("\u0600" <= ch <= "\u06ff" for ch in nombre):  # sin letras árabes
+        if str(c.get("service")).lower() == "youtube" and YT_ES_NOMBRE.strip().lower() in (str(c.get("displayName") or "").strip().lower(), str(c.get("name") or "").strip().lower()):
             return org, c["id"]
     return org, None
 
@@ -216,6 +217,7 @@ def youtube():
         usar(n); org = organizacion()
         for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
             print(f"CUENTA {n + 1} CANAL:", c.get("service"), "|", c.get("displayName") or c.get("name"), "|", c.get("name"), "| id", c.get("id"))
+    org2, cid = canal_yt_es(); print("RUTA ESPAÑOL ELIGE:", cid or "ninguno", "| encendida:", YT_ES_ACTIVO)
     usar(0)
     t = tipo("PostInputMetaData")
     for f in (t or {}).get("inputFields") or []:
