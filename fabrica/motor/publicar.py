@@ -47,7 +47,10 @@ def recoger_auto(E):
     for clave, _ in _mensajes(f"{TEMA}-no"):
         rech.add(clave)
         if clave.startswith("prueba"): print("Reel de prueba RECHAZADO (no se publica):", clave); continue
-        if clave in E["publicados"]: print("Rechazado pero ya estaba publicado:", clave); continue
+        if clave in E["publicados"]:
+            if any(x[0].split("@")[0] == clave for x in E.get("programados", [])): retirar_programado(E, clave)
+            else: print("Rechazado pero ya estaba publicado:", clave)
+            continue
         E.setdefault("retirados", [])
         if clave not in E["retirados"]: E["retirados"].append(clave); print("RECHAZADO, no se publica:", clave)
         if clave in E["aprobados"]: E["aprobados"].remove(clave)
@@ -94,8 +97,13 @@ def es_truco_gta6(k):  # 18-dic (su "Sí, en todas"): los trucos de GTA 6 salen 
     return k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")
 # 18-dic (su pedido "en distintos horarios"): en cada horario las páginas no salen al mismo minuto.
 # La primera sale ya; las demás quedan PROGRAMADAS en Facebook unos minutos después (no gasta minutos de GitHub).
-DESFASE = {"nivelpro": 0, "gpultimate": 0, "gamepassbogota": 25, "kratox": 50, "nexseller": 75, "mitienda": 100, "errocode": 0}
-_FB = {}; PROGRAMADOS = []
+# 18-dic (su pedido): "que la fábrica de una vez los suba, pero los deje programados para que durante todo el mes se sigan publicando".
+# Cada reel aprobado se sube YA a Facebook como PROGRAMADO en el siguiente horario libre de su página (hasta 28 días adelante).
+# Horarios base 12:30 pm, 6:30 pm y 8:00 pm (Bogotá), corridos unos minutos por página para que no salgan al mismo minuto.
+HORARIOS = [(12, 30), (18, 30), (20, 0)]
+DESFASE = {"nivelpro": 0, "gpultimate": 0, "errocode": 0, "gamepassbogota": 20, "kratox": 40, "nexseller": 60, "mitienda": 80}
+DIAS_MAX = 28
+_FB = {}
 IA_IG = "\n\n🤖 Narración y edición hechas con IA."  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
 NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode", "nexseller": "Nexseller", "mitienda": "Mi Tienda Digital"}
 
@@ -298,7 +306,7 @@ def pagina_de(k):
     f = os.path.join(V, k + "_pagina.txt")
     return open(f).read().strip() if os.path.exists(f) else "nivelpro"
 
-def subir(k, pid, tok, pagina=None):
+def subir(k, pid, tok, pagina=None, cuando=None):
     video = traer(V, k)  # si está en Releases, lo baja
     ft = os.path.join(V, k + "_publicacion.txt")
     txt = open(ft).read().strip() if os.path.exists(ft) else ""
@@ -314,86 +322,106 @@ def subir(k, pid, tok, pagina=None):
     datos = open(video, "rb").read()
     post(f"https://rupload.facebook.com/video-upload/v21.0/{vid}", cuerpo=datos,
          cabeceras={"Authorization": "OAuth " + tok, "offset": "0", "file_size": str(len(datos))})
-    import time
-    dest = next((p for p, (i, _) in _FB.items() if i == pid), None); d = DESFASE.get(dest, 0)
     fin = {"upload_phase": "finish", "video_id": vid, "video_state": "PUBLISHED", "description": txt, "access_token": tok}
-    if d:
-        fin.update(video_state="SCHEDULED", scheduled_publish_time=str(int(time.time()) + d * 60))
-        PROGRAMADOS.append([k, vid, dest, int(time.time()) + d * 60]); print("PROGRAMADO", k, NOMBRES.get(dest, dest), "en", d, "minutos")
-    try:
-        post(f"{API}/{pid}/video_reels", fin)
-    except (SystemExit, Exception) as e:  # noqa: BLE001  si Facebook no deja programar, sale ya como antes
-        if not d: raise
-        print("Facebook no dejó programar, lo publico ya:", str(e)[:200]); PROGRAMADOS.pop()
-        fin.pop("scheduled_publish_time"); fin["video_state"] = "PUBLISHED"; post(f"{API}/{pid}/video_reels", fin)
+    if cuando: fin.update(video_state="SCHEDULED", scheduled_publish_time=str(int(cuando)))
+    post(f"{API}/{pid}/video_reels", fin)  # si Facebook no deja programar, falla y el reel queda esperando (nunca sale todo de golpe)
     return vid
 
+def fecha(ts):
+    import datetime
+    d = datetime.datetime.fromtimestamp(ts, datetime.timezone(datetime.timedelta(hours=-5)))
+    dia = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][d.weekday()]
+    h = d.hour % 12 or 12
+    return f"{dia} {d.day}-{d.month:02d} {h}:{d.minute:02d} {'am' if d.hour < 12 else 'pm'}"
+
+def hueco(E, pag, despues):
+    """Siguiente horario libre de la página después de 'despues' (y al menos 20 min desde ahora). None si los 28 días están llenos."""
+    import time, datetime
+    tz = datetime.timezone(datetime.timedelta(hours=-5)); ahora = time.time()
+    ag = E.setdefault("agenda", {}).setdefault(pag, [])
+    ag[:] = [t for t in ag if t > ahora - 3600]
+    hoy = datetime.datetime.now(tz).date()
+    for d in range(DIAS_MAX + 1):
+        dia = hoy + datetime.timedelta(days=d)
+        for h, m in HORARIOS:
+            t = datetime.datetime(dia.year, dia.month, dia.day, h, m, tzinfo=tz).timestamp() + DESFASE.get(pag, 0) * 60
+            if t < max(ahora + 1200, despues + 1) or any(abs(t - x) < 600 for x in ag): continue
+            ag.append(t); return t
+    return None
+
+def retirar_programado(E, clave):
+    """Rechazar después de programado: borra de Facebook los que aún no salen (la original y sus copias)."""
+    import time
+    FB = _FB or paginas_fb(); _FB.update(FB); quedan = []
+    for it in E.get("programados", []):
+        k, vid, pag, ts = it
+        if k.split("@")[0] == clave and ts > time.time() + 60 and pag in FB:
+            try:
+                req = urllib.request.Request(f"{API}/{vid}?access_token={urllib.parse.quote(FB[pag][1])}", method="DELETE"); urllib.request.urlopen(req, timeout=60)
+                E["publicados"].pop(k, None); print("RETIRADO de la programación:", k, NOMBRES.get(pag, pag)); continue
+            except Exception as e:  # noqa: BLE001
+                print("No pude quitar el programado", k, str(e)[:200])
+        quedan.append(it)
+    E["programados"] = quedan
+    E["ig_pend"] = [x for x in E.get("ig_pend", []) if x[0] != clave]
+
 def publicar(E):
+    import time
     pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
-    cola_esp = E.setdefault("espejo_pend", [])
-    if not pend and not cola_esp and not E.get("programados"): print("Nada aprobado por publicar."); return
+    E.setdefault("programados", []); E.setdefault("ig_pend", []); viejos = E.pop("espejo_pend", [])
+    if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return
     FB = paginas_fb(); _FB.clear(); _FB.update(FB)
     if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
-    import time
-    for item in list(E.get("programados", [])):  # los programados del horario anterior: ¿ya se ven en público?
+    ahora = time.time()
+    for item in list(E["programados"]):  # los que ya salieron: ¿se ven en público?
         k, vid, pag, cuando = item
-        if time.time() < cuando + 300 or pag not in FB: continue
+        if ahora < cuando + 300 or pag not in FB: continue
         est, det = resumen_video(leer_video(vid, FB[pag][1])); pub, pdet = se_ve_publico(vid)
-        print("PROGRAMADO", est.upper(), k, NOMBRES.get(pag, pag), "-", det, "| PÚBLICO", pub.upper(), pdet)
+        print("SALIÓ", est.upper(), k, NOMBRES.get(pag, pag), "-", det, "| PÚBLICO", pub.upper(), pdet)
         if est == "error" or pub == "no":
             avisar("Reel programado no se ve en " + NOMBRES.get(pag, pag), f"El reel {k} estaba programado pero no se ve en público ({det}; {pdet}). Pásale este aviso a Claude.")
         E["programados"].remove(item)
-    hechas = set(); subidos = []
-    hechas_esp = set()  # el espejo no le quita el turno al reel propio de esa página
-    for item in list(cola_esp):  # espejos que quedaron del horario anterior: 1 por página
-        k, esp = item
-        if esp in hechas_esp: continue
-        if esp not in FB: print("El token no ve la página", NOMBRES.get(esp, esp), "- el espejo de", k, "espera"); continue
+    hechos_ig = set()
+    for item in list(E["ig_pend"]):  # Instagram no se puede programar por la API: sale en el horario que le tocaba
+        k, pag, cuando = item
+        if cuando > ahora + 600 or pag in hechos_ig or pag not in FB: continue
+        hechos_ig.add(pag)
         try:
-            if k + "@" + esp not in E["publicados"]:
-                vid = subir(k, *FB[esp]); E["publicados"][k + "@" + esp] = vid; subidos.append((k + "@" + esp, vid, FB[esp][1], esp))
-                print("PUBLICADO espejo", k, "en", NOMBRES[esp], vid)
-            if esp in CON_INSTAGRAM and k + "@" + esp + "@ig" not in E["publicados"]:
-                ig, usuario = instagram_de(*FB[esp])
-                if ig:
-                    mid = subir_ig(k, ig, FB[esp][1], extra=IA_IG); E["publicados"][k + "@" + esp + "@ig"] = mid
-                    try: pl = json.load(urllib.request.urlopen(f"{API}/{mid}?fields=permalink&access_token={urllib.parse.quote(FB[esp][1])}", timeout=30)).get("permalink", "")
-                    except Exception: pl = ""  # noqa: BLE001
-                    print("PUBLICADO espejo en Instagram @" + str(usuario), mid, pl)
-                    avisar("Publicado en Instagram @" + str(usuario), f"El reel {k} salió en Instagram @{usuario}. {pl}")
-                else: print("La página", NOMBRES[esp], "no tiene Instagram de empresa unido.")
-            cola_esp.remove(item); hechas_esp.add(esp)
-        except (SystemExit, Exception) as e:  # noqa: BLE001
-            print("No salió el espejo", k, "en", NOMBRES.get(esp, esp), ":", str(e)[:300]); hechas_esp.add(esp)
-    for k in pend:  # uno por página en cada horario
-        pag = pagina_de(k)
-        if pag in hechas: continue
-        if pag not in FB: print("El token no maneja la página", NOMBRES.get(pag, pag), "- queda esperando:", k); continue
-        vid = subir(k, *FB[pag])
-        E["aprobados"].remove(k); E["publicados"][k] = vid; hechas.add(pag); subidos.append((k, vid, FB[pag][1], pag))
-        print("PUBLICADO", k, NOMBRES.get(pag, pag), vid)
-        avisar("Subido a " + NOMBRES.get(pag, pag), f"El reel {k} se subió a la página de Facebook {NOMBRES.get(pag, pag)}. Te aviso si Facebook no lo muestra.")
-        for esp in ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else []):
-            if [k, esp] not in cola_esp: cola_esp.append([k, esp])
-        for esp in ESPEJO.get(pag, []):  # copia en la página espejo (Colombia game pass Ultimate)
-            if esp in FB and k + "@" + esp not in E["publicados"]:
-                try:
-                    E["publicados"][k + "@" + esp] = subir(k, *FB[esp], pagina=esp); subidos.append((k + "@" + esp, E["publicados"][k + "@" + esp], FB[esp][1], esp)); print("PUBLICADO también en", NOMBRES[esp]); avisar("Publicado en " + NOMBRES[esp], f"El reel {k} también salió en {NOMBRES[esp]}.")
-                except SystemExit as e:
-                    print("No salió en", NOMBRES[esp], e)
-        if pag in CON_INSTAGRAM and k + "@ig" not in E["publicados"]:
             ig, usuario = instagram_de(*FB[pag])
-            if ig:
-                try:
-                    E["publicados"][k + "@ig"] = subir_ig(k, ig, FB[pag][1]); print("PUBLICADO también en Instagram @" + str(usuario))
-                    avisar("Publicado en Instagram", f"El reel {k} también salió en Instagram @{usuario}.")
-                except (SystemExit, Exception) as e:  # noqa: BLE001
-                    print("No salió en Instagram:", str(e)[:300])
-            else: print("La página", NOMBRES[pag], "no tiene Instagram de empresa unido.")
-    if PROGRAMADOS:
-        E.setdefault("programados", []).extend(PROGRAMADOS); prog = {x[1] for x in PROGRAMADOS}
-        subidos = [x for x in subidos if x[1] not in prog]
-    if subidos: esperar_confirmacion(subidos)  # 17-dic: confirmar que Facebook de verdad lo muestra
+            if not ig: print("La página", NOMBRES[pag], "no tiene Instagram de empresa unido."); E["ig_pend"].remove(item); continue
+            mid = subir_ig(k, ig, FB[pag][1], extra=IA_IG if pag != "errocode" else ""); E["publicados"][k + ("" if pagina_de(k) == pag else "@" + pag) + "@ig"] = mid
+            try: pl = json.load(urllib.request.urlopen(f"{API}/{mid}?fields=permalink&access_token={urllib.parse.quote(FB[pag][1])}", timeout=30)).get("permalink", "")
+            except Exception: pl = ""  # noqa: BLE001
+            print("PUBLICADO en Instagram @" + str(usuario), k, mid, pl); avisar("Publicado en Instagram @" + str(usuario), f"El reel {k} salió en Instagram @{usuario}. {pl}")
+            E["ig_pend"].remove(item)
+        except (SystemExit, Exception) as e:  # noqa: BLE001
+            print("No salió en Instagram", k, NOMBRES.get(pag, pag), ":", str(e)[:300])
+    def programar(k, dest, despues, como=None):
+        t = hueco(E, dest, despues)
+        if not t: print("Agenda de", NOMBRES.get(dest, dest), "llena", DIAS_MAX, "días: espera", k); return None
+        try:
+            vid = subir(k, *FB[dest], pagina=como, cuando=t)
+        except (SystemExit, Exception) as e:  # noqa: BLE001
+            E["agenda"][dest].remove(t); print("No pude programar", k, "en", NOMBRES.get(dest, dest), ":", str(e)[:300]); return None
+        clave = k if dest == pagina_de(k) else k + "@" + dest
+        E["publicados"][clave] = vid; E["programados"].append([clave, vid, dest, t])
+        if dest in CON_INSTAGRAM: E["ig_pend"].append([k, dest, t])
+        print("PROGRAMADO", k, NOMBRES.get(dest, dest), fecha(t)); return t
+    for k, esp in viejos:  # copias que quedaron en la cola vieja
+        if esp in FB and k + "@" + esp not in E["publicados"]: programar(k, esp, 0)
+    resumen = []
+    for k in pend:
+        pag = pagina_de(k)
+        if pag not in FB: print("El token no maneja la página", NOMBRES.get(pag, pag), "- queda esperando:", k); continue
+        t = programar(k, pag, 0)
+        if not t: continue
+        E["aprobados"].remove(k); resumen.append(f"{NOMBRES.get(pag, pag)}: {fecha(t)}")
+        for esp in ESPEJO.get(pag, []):  # la página de los dos: a la misma hora
+            if esp in FB: programar(k, esp, t - 1, como=esp)
+        for esp in ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else []):
+            if esp in FB: programar(k, esp, t)  # la copia, un horario después de la original
+        avisar("Programado: " + k, f"El reel {k} ya quedó subido y sale en {NOMBRES.get(pag, pag)} el {fecha(t)} (y sus copias en las otras páginas después). Si tocas Rechazar en su aviso antes de esa hora, la fábrica lo quita.")
+    if resumen: print("Agenda nueva:", resumen)
 
 def revisar():  # prueba del token: avisa al celular qué páginas ve (nunca muestra el token)
     if not (os.environ.get("FB_USER_TOKEN") or os.environ.get("FB_PAGE_TOKEN")):

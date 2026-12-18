@@ -104,9 +104,10 @@ def publicar():
     R = json.load(open(REG))
     org = organizacion(); tt = canales(org)
     hechos = {}
+    futuro = {p[0] for p in E.get("programados", []) if len(p) > 3 and p[3] > time.time()}  # 18-dic: programado en FB para más adelante → TikTok espera a esa hora
     for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
         base, _, esp = k.partition("@")
-        if k.startswith("prueba") or k in R: continue
+        if k.startswith("prueba") or k in R or k in futuro: continue
         if esp and not (esp == "gamepassbogota" and (base.startswith("gta6_") or base.startswith("truco_grand_theft_auto_vi"))): continue  # 18-dic: copias solo de trucos GTA 6 a ultimat7
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
