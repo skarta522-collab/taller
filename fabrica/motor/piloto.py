@@ -32,7 +32,7 @@ Devuelve SOLO JSON con estas claves:
    (no siempre un mapa: puede ser el lugar, la hora, el botón, el objeto, el momento o el estado). Cada uno es
    {"texto": máx 5 palabras que empiecen con DÓNDE:, HORA:, BOTÓN:, NECESITAS:, CUÁNDO:, ESTADO: o PASO 1:, PASO 2:…,
     "desde": UNA palabra exacta del guion donde aparece, "hasta": UNA palabra exacta del guion, posterior, donde desaparece},
- "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + "Guarda este video para que no pierdas ..." + "Truco: " y el crédito si las notas lo dan + 4 hashtags)."""
+ "publicacion": texto para la publicación: EMPIEZA con una pregunta corta que dé curiosidad, luego 1 frase con 1 emoji + "Guarda este video para que no pierdas ...", y AL FINAL "Truco: " y el crédito si las notas lo dan + 4 hashtags)."""
 
 _MODELOS = []
 _AVISO_CUPO = set()
@@ -79,7 +79,7 @@ Devuelve SOLO JSON con estas claves:
  "titulo": título corto (máx 5 palabras),
  "texto": el guion completo,
  "tarjetas": lista de 3 a 5 objetos {"texto": máx 5 palabras, "desde": UNA palabra exacta del guion donde aparece, "hasta": UNA palabra exacta del guion, posterior, donde desaparece},
- "publicacion": texto para la publicación (1 o 2 frases con 1 emoji + crédito del tráiler + 4 hashtags sin nombrar Game Pass ni Xbox)."""
+ "publicacion": texto para la publicación: EMPIEZA con una pregunta corta que dé curiosidad, luego 1 frase con 1 emoji, y AL FINAL el crédito del tráiler + 4 hashtags sin nombrar Game Pass ni Xbox)."""
 
 class LlaveMala(Exception):
     """La llave no sirve para el plan gratis (permiso negado o llave inválida): no se insiste con ella en esta corrida."""
@@ -200,7 +200,7 @@ def elegir_experimento(datos):
 # 2) Cada truco se CONFIRMA en la wiki de jugadores del juego (Fandom) y, si hay, en guías de jugadores de Steam.
 #    Los pasos salen SOLO del texto de la wiki (nada inventado). Crédito: la wiki y el autor de la guía.
 # 3) Cada truco lleva el apoyo visual que necesite (no siempre mapa) y su frase "Guarda este video para que no pierdas ...".
-TRUCOS_PAGINAS = [x.strip() for x in os.environ.get("TRUCOS_PAGINAS", "nivelpro,kratox").split(",") if x.strip()]
+TRUCOS_PAGINAS = [x.strip() for x in os.environ.get("TRUCOS_PAGINAS", "nivelpro,kratox,gamepassbogota").split(",") if x.strip()]  # 18-dic: los trucos son los que más vistas traen
 PROPONER = """Eres experto en el videojuego "JUEGO". Propón 4 trucos, secretos o easter eggs REALES y conocidos de ese juego,
 de los que la gente quiere guardar para hacerlos después (prefiere DÓNDE ENCONTRAR dinero, carros, armas u objetos escondidos; ubicación secreta, arma u objeto escondido, evento a cierta hora,
 código, dinero o experiencia fácil, final secreto). YA_HECHOS
@@ -549,6 +549,23 @@ def elegir_voz(clave, tipo=None):
     if tipo == "historia" and n % 5 == 0: return "dalia"
     return ("alonso", "paloma", "jorge")[(n // 5) % 3]
 
+def ordenar_pie(pub, texto=""):
+    """18-dic (medidor: el pie que empieza con "Descubre… Tráiler oficial" suena a anuncio): el pie de foto
+    empieza con una pregunta y los créditos (tráiler, truco) van al final, antes de los hashtags."""
+    try:
+        tags = list(dict.fromkeys(re.findall(r"#\w+", pub)))
+        sin = re.sub(r"\s*#\w+", " ", pub)
+        frases = [f.strip() for f in re.split(r"(?<=[.!?…])\s+|\n+", sin) if f.strip()]
+        es_credito = lambda f: re.search(r"tr[aá]iler oficial|^\W*truco:|^\W*cr[eé]dito", f, re.I)
+        cred = [f for f in frases if es_credito(f)]
+        cuerpo = [f for f in frases if f not in cred]
+        if cuerpo and not cuerpo[0].rstrip().endswith("?"):
+            q = next((x.strip() for x in re.split(r"(?<=[.!?])\s+", texto) if x.strip().endswith("?")), "")
+            if q and len(q) <= 110: cuerpo.insert(0, q)
+        return " ".join(cuerpo) + ("\n" + " ".join(cred) if cred else "") + ("\n" + " ".join(tags) if tags else "")
+    except Exception:  # noqa: BLE001
+        return pub
+
 def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")
     except Exception: return None  # noqa: BLE001
@@ -610,7 +627,7 @@ def uno(pagina="nivelpro"):
     if r.returncode != 0:  # no se pudo (video caído, etc.): se aparta para no trabarse
         shutil.move(f, os.path.join(HECHOS, C["clave"] + ".fallo.json")); print("FALLO", C["clave"]); return ""
     shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
-    pub = C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes.")
+    pub = ordenar_pie(C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes."), C.get("texto", ""))
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
     print("HECHO", C["clave"]); return C["clave"]
