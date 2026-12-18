@@ -11,7 +11,7 @@ COLA, HECHOS, TEMAS = (os.path.join(RAIZ, x) for x in ("reels/cola", "reels/hech
 RESERVA = os.path.join(RAIZ, "reels", "reserva")  # 17-dic: guiones escritos por Claude que solo se usan si Gemini falla y la cola está vacía
 
 REGLAS = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 20 a 60 segundos (tú decides según lo que necesite el truco),
-narrado por una voz femenina mexicana, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
+narrado por una voz latina, que enseña un truco o secreto REAL de un videojuego para que la gente guarde el video y lo haga después.
 Reglas:
 - Español latino sencillo y con energía. La primera frase es el gancho: máximo 8 palabras, se dice en menos de 2 segundos y
   abre una duda que solo se resuelve al final (la gente hoy se va a los 4 segundos: el gancho tiene que retenerla).
@@ -65,11 +65,14 @@ def poner_whatsapp():
 
 ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
-narrado por una voz femenina mexicana, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
+narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
 - Español latino sencillo, tono épico y con suspenso.
-- Abre con un gancho de historia de máximo 8 palabras (menos de 2 segundos): "La historia que no te han contado de...",
-  "¿Qué pasaría si...?" o "¿Recuerdas cuando...?". Sin saludos: directo al misterio, y guarda lo más sorprendente para el final.
+- Abre con un gancho de máximo 8 palabras (menos de 2 segundos) que PROMETA algo concreto en el primer segundo:
+  un dato o récord ("El tráiler que rompió todos los récords"), un secreto ("Nadie vio este detalle de..."), una pregunta
+  que se responde al final ("¿Sabías por qué...?") o "La historia que no te han contado de...". NO uses "¿Recuerdas cuando...?"
+  (18-dic, pedido del dueño: la gente se iba a los 3 segundos). Sin saludos: directo, y guarda lo más sorprendente para el final.
+  GANCHOS_RECIENTES
 - Cuenta de qué trata: quién es el protagonista, qué está en juego y qué lo hace especial. Usa SOLO lo que digan las notas.
 - Una frase de revelación que empiece con la palabra "Mira" (ej. "Mira lo que le espera.").
 - Termina exactamente con: "Juega los mejores juegos en tu consola o PC. Escríbenos al WhatsApp."
@@ -453,7 +456,7 @@ def ganchos_recientes():
     for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True):
         try: C = json.load(open(f))
         except Exception: continue  # noqa: BLE001
-        if C.get("tipo") == "truco" or C.get("serie", "").startswith("SECRETOS"):
+        if True:  # 18-dic: también las historias, para que el gancho no se repita en ninguna
             fr.append(re.split(r"(?<=[.?!])\s+", C.get("texto", "").strip())[0])
         if len(fr) >= 5: break
     return ("No empieces parecido a estos ganchos recientes: " + " | ".join(fr)) if fr else ""
