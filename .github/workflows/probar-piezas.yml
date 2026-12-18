@@ -62,7 +62,7 @@ jobs:
           p = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9NL3WWNZLZZN&market=CO&languages=es-co,es-mx,en-us")["Products"][0]
           for lp in p.get("LocalizedProperties", []):
               print(lp.get("Language"), lp.get("ProductTitle"), "videos:", [(v.get("VideoPurpose"), (v.get("Uri") or "")[:70]) for v in lp.get("Videos") or []][:6])
-          print("claves:", [k for k in p.get("LocalizedProperties", [{}])[0].keys()])
+          print("CMSVideos:", json.dumps(p.get("LocalizedProperties", [{}])[0].get("CMSVideos"))[:600])
           s = bajar("https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market=CO&languages=es-co&query=grand%20theft%20auto%20vi&productFamilyNames=Games")
           for r in s.get("Results", []):
               for q in r.get("Products", []): print("sugerido:", q.get("ProductId"), q.get("Title"))

@@ -28,8 +28,22 @@ def clave_de(nombre):
     return "hist_" + re.sub(r"[^a-z0-9]+", "_", t).strip("_")[:40]
 
 
+def _uris(x):
+    """Todas las direcciones de video dentro de un bloque del catálogo (CMSVideos cambia de forma)."""
+    if isinstance(x, dict): return [u for v in x.values() for u in _uris(v)]
+    if isinstance(x, list): return [u for v in x for u in _uris(v)]
+    if isinstance(x, str):
+        u = "https:" + x if x.startswith("//") else x
+        if u.startswith("http") and any(k in u.lower() for k in (".mp4", ".m3u8", "manifest")): return [u]
+    return []
+
+
 def video_microsoft(lp):
     vids = lp.get("Videos") or []
+    if not vids:  # 18-dic: GTA VI ya salió y la tienda movió sus tráilers a CMSVideos
+        us = _uris(lp.get("CMSVideos"))
+        us.sort(key=lambda u: (".mp4" not in u.lower(), "trailer" not in u.lower()))
+        return us[0] if us else ""
     vids.sort(key=lambda v: (v.get("VideoPurpose") not in ("HeroTrailer", "Trailer"), -(v.get("Height") or 0)))
     for v in vids:
         u = v.get("Uri") or ""
@@ -79,17 +93,22 @@ def steam_video(d):
 
 
 # Juegos grandes que no están en Steam: su tráiler sale de la tienda Xbox (id del producto en xbox.com).
-XBOX_IDS = {"Grand Theft Auto VI": "9NL3WWNZLZZN"}
+XBOX_IDS = {"Grand Theft Auto VI": "9NL3WWNZLZZN,9NP019G7NZXT,9PN8DW2WTFF8"}  # 18-dic: el juego salió y la tienda tiene varias fichas
 
 
 def video_xbox(nombre):
     """Tráiler y descripción desde la tienda Xbox, para juegos que no están en Steam."""
     if nombre not in XBOX_IDS: return "", ""
     try:
-        p = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + XBOX_IDS[nombre]
-                  + "&market=CO&languages=es-co,es-mx,en-us")["Products"][0]
-        lp = (p.get("LocalizedProperties") or [{}])[0]
-        return video_microsoft(lp), limpio(lp.get("ProductDescription") or lp.get("ShortDescription"))
+        ps = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + XBOX_IDS[nombre]
+                   + "&market=CO&languages=es-co,es-mx,en-us")["Products"]
+        video, notas = "", ""
+        for p in ps:  # la primera ficha con tráiler
+            for lp in p.get("LocalizedProperties") or [{}]:
+                notas = notas or limpio(lp.get("ProductDescription") or lp.get("ShortDescription"))
+                video = video or video_microsoft(lp)
+        if not video: print("La tienda Xbox no tiene tráiler para", nombre)
+        return video, notas
     except Exception as e:  # noqa: BLE001
         print("Tienda Xbox no respondió para", nombre, str(e)[:80]); return "", ""
 
