@@ -64,7 +64,7 @@ def subir(org, ruta):  # tus: crea y sube en una sola petición (los reels pesan
 YT_CANAL = "6b256cc7b77058c0401345af"  # YouTube "GTA 6 Secrets" en Buffer (18-dic): SOLO reels en inglés (página gta6secrets)
 YT_ACTIVO = os.environ.get("YOUTUBE_ACTIVO") == "si"  # apagado hasta que Jhossep lo confirme (variable de GitHub)
 
-YT_ES_ACTIVO = os.environ.get("YOUTUBE_ES_ACTIVO") == "si"  # canal YouTube en español (2ª cuenta de Buffer): apagado hasta su sí
+YT_ES_ACTIVO = os.environ.get("YOUTUBE_ES_ACTIVO") != "no"  # canal YouTube en español: ENCENDIDO 18-dic 12:56 pm (su "que se empiecen a publicar. Automático"); variable YOUTUBE_ES_ACTIVO=no lo apaga
 
 YT_ES_NOMBRE = os.environ.get("YOUTUBE_ES_NOMBRE") or "Secretos de GTA 6"  # nombre exacto del canal en español (2ª cuenta)
 
