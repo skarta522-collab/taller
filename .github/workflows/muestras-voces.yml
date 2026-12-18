@@ -1,0 +1,34 @@
+name: Muestras de narradores (no publica)
+# Graba la misma frase con varias voces gratis para que el dueño elija narrador.
+# Los mp3 quedan en la rama privada "muestras-voces" de la fábrica. No publica nada.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  grabar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with:
+          path: codigo
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with:
+          repository: skarta522-collab/fabrica-reels
+          token: ${{ secrets.FABRICA_LLAVE }}
+          path: f
+      - name: Herramientas gratis
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1
+          pip install -q edge-tts > /dev/null 2>&1
+      - name: Grabar muestras
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 codigo/fabrica/motor/muestras_voces.py /tmp/voces && ls -la /tmp/voces
+      - name: Guardar en la rama privada "muestras-voces"
+        working-directory: f
+        run: |
+          git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
+          git checkout -qf --orphan muestras-voces && git rm -rqf --cached . > /dev/null && git clean -fdqx > /dev/null
+          cp /tmp/voces/*.mp3 . && git add *.mp3 && git commit -qm "Muestras de narradores" && git push -qf origin muestras-voces
