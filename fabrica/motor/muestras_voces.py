@@ -15,8 +15,7 @@ EDGE = [  # archivo, voz, velocidad, tono
     ("mujer_multilingue_ava", "en-US-AvaMultilingualNeural", "+4%", "+0Hz"),
 ]
 GEM = [("hombre_gemini_charon", "Charon"), ("hombre_gemini_fenrir", "Fenrir"), ("mujer_gemini_kore", "Kore"), ("mujer_gemini_aoede", "Aoede")]
-ESTILO = ("Lee esto en español latinoamericano neutro, como un narrador de videos de trucos de videojuegos en TikTok: "
-          "voz natural y cercana, con energía y emoción, ritmo ágil, pequeña pausa antes de \"Mira\". Texto: ")
+ESTILO = "Say in natural Latin American Spanish, like an energetic and friendly TikTok video game tips narrator, at a brisk pace: "
 
 async def edge(nombre, voz, vel, tono):
     import edge_tts
@@ -44,7 +43,7 @@ def gemini_tts(nombre, voz, clave):
         os.remove(pcm); print("OK", nombre, "con", modelo); return True
     return False
 
-for n, v, vel, t in EDGE:
+for n, v, vel, t in ([] if os.environ.get("SOLO_GEMINI") else EDGE):
     try: asyncio.run(edge(n, v, vel, t)); print("OK", n)
     except Exception as e: print("NO", n, str(e)[:120])  # noqa: BLE001
 clave = os.environ.get("GEMINI_API_KEY", "").strip()

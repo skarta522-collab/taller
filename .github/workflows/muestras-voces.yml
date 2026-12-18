@@ -3,6 +3,11 @@ name: Muestras de narradores (no publica)
 # Los mp3 quedan en la rama privada "muestras-voces" de la fábrica. No publica nada.
 on:
   workflow_dispatch:
+    inputs:
+      solo_gemini:
+        description: "si = solo regraba las voces de Gemini"
+        required: false
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -25,6 +30,7 @@ jobs:
       - name: Grabar muestras
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SOLO_GEMINI: ${{ inputs.solo_gemini }}
         run: python3 codigo/fabrica/motor/muestras_voces.py /tmp/voces && ls -la /tmp/voces
       - name: Guardar en la rama privada "muestras-voces"
         working-directory: f
