@@ -72,7 +72,7 @@ def canal_yt_es():
     usar(1); org = organizacion()
     for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
         nombre = (str(c.get("displayName")) + " " + str(c.get("name"))).lower()
-        if str(c.get("service")).lower() == "youtube" and "secrets" not in nombre and "arab" not in nombre and "عرب" not in nombre:
+        if str(c.get("service")).lower() == "youtube" and "secrets" not in nombre and "arab" not in nombre and not any("\u0600" <= ch <= "\u06ff" for ch in nombre):  # sin letras árabes
             return org, c["id"]
     return org, None
 
