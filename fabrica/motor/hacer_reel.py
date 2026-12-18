@@ -126,30 +126,40 @@ def main():
           f"[a][b][c][d][k1v][k2v][k3v][r]amix=inputs=8:normalize=0:duration=longest,apad,atrim=end={total:.3f},alimiter=limit=0.9[o]")
     run(cmd + ["-filter_complex", fc, "-map", "[o]", "-ac", "2", "-ar", "44100", f"mus_{k}.wav"])
 
-    # 4b) 17-dic: imágenes del truco (objeto, carro, lugar o mapa, de la wiki): una mientras se explica y el resto en la
-    # revelación, para que el truco SE VEA y no quede solo el tráiler. Si una imagen no baja, se sigue con las demás.
-    fotos = []
-    for i, u in enumerate(C.get("imagenes", [])[:4]):
-        try:
-            urllib.request.urlretrieve(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}).full_url, f"foto{i}_raw")
-            run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", f"foto{i}_raw", "-vf",
-                 "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
-            fotos.append(f"foto{i}.png")
-        except Exception as e:  # noqa: BLE001
-            print("No bajó la imagen del truco", i, str(e)[:80])
-    if C.get("imagenes") and not fotos and C.get("tipo") == "truco":
-        raise SystemExit("Truco sin imágenes del truco (no bajó ninguna): no lo hago para no mostrar solo el tráiler.")
-    if fotos:
-        ocupado = [(x["start"], x["end"]) for x in inserts]
-        libre = lambda a, b: all(b <= s0 or a >= e0 for s0, e0 in ocupado)
-        # las fotos se turnan desde que empieza la explicación hasta el cierre: ~4 s de foto y ~1,5 s de video,
-        # así el truco se ve casi todo el tiempo y el tráiler queda de fondo
-        ventanas, t, j = [], hook + 1.0, 0
-        while t + 2.0 < close:
-            ventanas.append((fotos[j % len(fotos)], t, min(close, t + 4.0))); t += 5.5; j += 1
-        for f, a, b in ventanas:
-            if libre(a, b): inserts.append({"img": f, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
-        print("Imágenes del truco en pantalla:", sum(1 for x in inserts if x["img"].startswith("foto")))
+    # 4b) 17-dic: lo que dice la voz se ve en pantalla. Cada escena (el arma, el vehículo, el nivel...) sale con su foto y su
+    # nombre justo cuando la voz la nombra, hasta la siguiente. Si una foto no baja, el reel no se hace (no se muestra algo que no es).
+    def foto(u, i, etiqueta, recreada):
+        crudo = f"foto{i}_raw"
+        if os.path.exists(os.path.join(RAIZ, u)): shutil.copy(os.path.join(RAIZ, u), crudo)
+        else:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r: open(crudo, "wb").write(r.read())
+        open(f"etq{i}.txt", "w").write(etiqueta.upper() + ("  (RECREACIÓN)" if recreada else ""))
+        fuente = next((f for f in (os.path.expanduser("~/.fonts/Montserrat-ExtraBold.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.exists(f)), "")
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-vf",
+             "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,"
+             f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize=30:fontcolor=0x39FF88:x=(w-tw)/2:y=455,"
+             "pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
+        return f"foto{i}.png"
+    if C.get("escenas"):
+        E = []
+        for x in C["escenas"]:
+            try: E.append((wt(x["palabra"]) - 0.25, x))
+            except SystemExit: print("La voz no dijo", x["palabra"], "- quito esa escena")
+        E.sort(key=lambda z: z[0])
+        for i, (a, x) in enumerate(E):
+            img = foto(x["img"], i, x.get("etiqueta", ""), x.get("recreada"))  # si falla, el reel se cae: mejor que mostrar otra cosa
+            sig = E[i + 1][0] - 0.1 if i + 1 < len(E) else close
+            b = min(max(a + 2.5, sig), a + 6.0, close)
+            if b - a >= 1.0: inserts.append({"img": img, "start": round(a, 2), "end": round(b, 2), "y": 374, "w": 692})
+        print("Escenas en pantalla:", [(x.get("etiqueta"), round(a, 1)) for a, x in E])
+    elif C.get("imagenes"):  # trucos viejos: fotos sueltas que se turnan
+        fotos = []
+        for i, u in enumerate(C["imagenes"][:4]):
+            try: fotos.append(foto(u, i, "", False))
+            except Exception as e: print("No bajó la imagen del truco", i, str(e)[:80])  # noqa: BLE001
+        t, j = hook + 1.0, 0
+        while fotos and t + 2.0 < close:
+            inserts.append({"img": fotos[j % len(fotos)], "start": round(t, 2), "end": round(min(close, t + 4.0), 2), "y": 374, "w": 692}); t += 5.5; j += 1
 
     # 5) cortes al ritmo
     T = C.get("momentos") or momentos_auto(dur(src))  # segundos del video fuente

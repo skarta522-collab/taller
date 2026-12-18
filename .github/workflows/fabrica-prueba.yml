@@ -26,6 +26,14 @@ on:
         description: "Narrador: vacío (lo decide la fábrica), dalia, salome o gonzalo"
         required: false
         default: ""
+      juego:
+        description: "Juego del truco (vacío = lo decide la fábrica)"
+        required: false
+        default: ""
+      truco:
+        description: "Truco a hacer (vacío = lo decide la fábrica)"
+        required: false
+        default: ""
       sin_gemini:
         description: "Rehacer un guion ya escrito (sirve aunque Gemini esté sin cupo)"
         type: choice
@@ -81,6 +89,8 @@ jobs:
           FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
           FORZAR_SONIDO: ${{ inputs.sonido }}
           FORZAR_VOZ: ${{ inputs.voz }}
+          FORZAR_JUEGO: ${{ inputs.juego }}
+          FORZAR_TRUCO: ${{ inputs.truco }}
           PAGINAS_ROTACION: ${{ inputs.pagina || 'nivelpro,gamepassbogota,kratox' }}
           TRABAJO: ${{ inputs.trabajo }}
         run: |

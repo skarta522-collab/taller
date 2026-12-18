@@ -215,6 +215,91 @@ Devuelve SOLO JSON: {"encontrado": true, "pasos": "paso a paso exacto: qué hace
  "resultado": "qué pasa o qué se gana", "guarda": "lo que no se debe perder de este truco, para completar 'Guarda este video para que no pierdas ...' (ej. la ubicación, el código, la hora exacta, el mapa)",
  "plataformas": "dónde funciona, si el texto lo dice"}"""
 
+ESCENAS = """Este es el guion de un reel de un truco del videojuego "JUEGO":
+GUION
+Haz la lista de las COSAS concretas que la voz nombra y que el público tiene que VER en pantalla justo cuando se nombran:
+el premio u objeto que se gana (obligatorio, primero), armas, vehículos, personajes, niveles o misiones y lugares.
+Entre 2 y 6, en el orden en que se dicen. No pongas cosas que el guion no nombra.
+Devuelve SOLO JSON: {"escenas": [{"palabra": "UNA palabra exacta del guion, escrita igual, en el momento en que se nombra esa cosa",
+ "buscar": "nombre de esa cosa en inglés, como se llama en la wiki del juego",
+ "etiqueta": "nombre corto en español para mostrar en pantalla (máx 4 palabras)",
+ "tipo": "objeto, arma, vehiculo, personaje, nivel o lugar",
+ "dibujo": "descripción en inglés de cómo se ve esa cosa en el juego (para recrearla si no hay foto)"}]}"""
+
+def foto_wiki(wiki, buscar):
+    """Foto principal del artículo de la wiki que se llama como la cosa (el arma, el vehículo, el nivel...). (url, título) o None."""
+    import urllib.parse
+    wiki = re.sub(r"^https?://|/.*$", "", (wiki or "").strip())
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.fandom\.com", wiki): return None
+    api = f"https://{wiki}/api.php?format=json&"
+    claves = [w for w in re.findall(r"[a-z0-9]{3,}", buscar.lower()) if w not in ("the", "and", "halo", "gta")] or [buscar.lower()]
+    for r in _web(api + "action=query&list=search&srlimit=5&srsearch=" + urllib.parse.quote(buscar)).get("query", {}).get("search", []):
+        if not any(c in r["title"].lower() for c in claves): continue  # el artículo tiene que ser de ESA cosa
+        pg = _web(api + "action=query&prop=pageimages&piprop=thumbnail&pithumbsize=720&titles=" + urllib.parse.quote(r["title"]))
+        for x in pg.get("query", {}).get("pages", {}).values():
+            u = (x.get("thumbnail") or {}).get("source")
+            if u and not re.search(r"\.(svg|gif)(/|\?|$)", u, re.I): return u, r["title"]
+    return None
+
+def crear_imagen(descripcion, juego, tipo, destino):
+    """17-dic (el dueño: "tienes Gemini para crear lo que no aparezca"): recrea la cosa con Gemini, solo con el plan gratis.
+    Un lugar se recrea como vista ilustrativa, nunca como mapa. True si quedó la imagen."""
+    import base64
+    lugar = tipo in ("nivel", "lugar")
+    texto = (f"An illustrative in-game style scene of {descripcion} from the video game {juego}. Not a map, no arrows, no text."
+             if lugar else f"A high quality in-game style picture of {descripcion} from the video game {juego}, centered, clear background.")
+    texto += " No text, no letters, no logos, no watermark."
+    for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip())):
+        if not k or k in _LLAVES_MALAS: continue
+        try:
+            lista = _web_llave("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", k).get("models", [])
+        except Exception as e: print("Sin lista de modelos de imagen (llave", n, "):", str(e)[:80]); continue  # noqa: BLE001
+        modelos = sorted([m["name"].split("/")[-1] for m in lista if "image" in m["name"] and "flash" in m["name"] and "imagen" not in m["name"]
+                          and "generateContent" in m.get("supportedGenerationMethods", [])], reverse=True)
+        for modelo in modelos:
+            cuerpo = {"contents": [{"parts": [{"text": texto}]}], "generationConfig": {"responseModalities": ["IMAGE"]}}
+            try:
+                r = _web_llave(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent", k, cuerpo)
+            except urllib.error.HTTPError as e:
+                print("Gemini no creó la imagen (", modelo, "llave", n, "):", e.code, re.sub(r"\s+", " ", e.read().decode(errors="ignore"))[:140]); continue
+            except Exception as e: print("Gemini no creó la imagen:", str(e)[:80]); continue  # noqa: BLE001
+            for parte in (r.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                if parte.get("inlineData", {}).get("data"):
+                    os.makedirs(os.path.dirname(destino), exist_ok=True)
+                    open(destino, "wb").write(base64.b64decode(parte["inlineData"]["data"])); print("Imagen recreada con", modelo); return True
+    return False
+
+def _web_llave(url, clave, cuerpo=None):
+    req = urllib.request.Request(url, json.dumps(cuerpo).encode() if cuerpo else None, {"Content-Type": "application/json", "x-goog-api-key": clave})
+    with urllib.request.urlopen(req, timeout=120) as r: return json.load(r)
+
+def escenas_del_truco(texto, t):
+    """Cada cosa que la voz nombra sale en pantalla con su foto y su nombre en ese momento. None si falta alguna."""
+    e = gemini(ESCENAS.replace("JUEGO", t["juego"]).replace("GUION", texto))
+    dichas = {w.lower(): w for w in palabras(texto)}
+    salida = []
+    for i, x in enumerate((e or {}).get("escenas", [])[:6]):
+        pal = (x.get("palabra") or "").strip("¿?¡!.,:;…\"")
+        if pal.lower() not in dichas:
+            pal = next((w for w in palabras(texto) if pal and pal.lower() in w.lower()), "")
+        if not pal: print("Escena sin palabra del guion, la quito:", x.get("etiqueta")); continue
+        f = None
+        try: f = foto_wiki(t.get("wiki", ""), x.get("buscar", ""))
+        except Exception as er: print("Wiki sin foto de", x.get("buscar"), str(er)[:60])  # noqa: BLE001
+        esc = {"palabra": dichas.get(pal.lower(), pal), "etiqueta": (x.get("etiqueta") or x.get("buscar", ""))[:30], "tipo": x.get("tipo", "")}
+        if f:
+            esc["img"] = f[0]; esc["fuente"] = "wiki: " + f[1]
+        else:
+            ruta = os.path.join("reels", "fotos", t["clave"], f"{i}.png")
+            if crear_imagen(x.get("dibujo") or x.get("buscar", ""), t["juego"], x.get("tipo", ""), os.path.join(RAIZ, ruta)):
+                esc["img"] = ruta; esc["recreada"] = True
+        if "img" not in esc:
+            print("No hay foto ni recreación de", esc["etiqueta"], "- no hago este guion"); return None
+        salida.append(esc)
+    if len(salida) < 2: print("Muy pocas escenas con foto:", len(salida)); return None
+    print("Escenas del truco:", [(x["palabra"], x["etiqueta"], "recreada" if x.get("recreada") else "foto") for x in salida])
+    return salida
+
 def slug(t, n):
     t = t.lower()
     for a, b in zip("áéíóúñü", "aeiounu"): t = t.replace(a, b)
@@ -313,13 +398,16 @@ def nuevo_truco(temas, hechos):
     cuenta = {g: sum(1 for t in todos if t.get("juego") == g) for g in grandes}
     # Pedido del dueño 17-dic: "necesitamos más de GTA 6, el 5 casi no lo juegan ya".
     peso = {"Grand Theft Auto VI": 3, "Grand Theft Auto V": 0.25}
-    for g in sorted(grandes, key=lambda x: (cuenta[x] + 1) / peso.get(x, 1))[:3]:  # menos trucos (con peso) va primero
+    orden = sorted(grandes, key=lambda x: (cuenta[x] + 1) / peso.get(x, 1))[:3]  # menos trucos (con peso) va primero
+    if os.environ.get("FORZAR_JUEGO"): orden = [os.environ["FORZAR_JUEGO"]]  # reels de prueba
+    for g in orden:
         video, _ = steam(g)
         if not video: print("Sin video en Steam para truco:", g); continue
         try: appid = None if g in XBOX_IDS else (bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(g)).get("items") or [{}])[0].get("id")
         except Exception: appid = None  # noqa: BLE001
         ya = [t["tema"] for t in todos if t.get("juego") == g]
-        p = gemini(PROPONER.replace("JUEGO", g).replace("YA_HECHOS", ("No repitas estos: " + "; ".join(ya)) if ya else ""))
+        p = gemini(PROPONER.replace("JUEGO", g).replace("YA_HECHOS", ("No repitas estos: " + "; ".join(ya)) if ya else "")
+                   + (("\nEl PRIMER candidato tiene que ser este truco: " + os.environ["FORZAR_TRUCO"]) if os.environ.get("FORZAR_TRUCO") else ""))
         for c in (p or {}).get("candidatos", []):
             try: w = wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Wiki no respondió:", str(e)[:100]); w = None  # noqa: BLE001
@@ -343,7 +431,7 @@ def nuevo_truco(temas, hechos):
                  "tema": c.get("truco", ""), "guarda": r.get("guarda") or "este truco",
                  "notas": f"{r['pasos']} Resultado: {r.get('resultado', '')} Plataformas: {r.get('plataformas', '')}"
                           f" (Confirmado en: {'; '.join(fuentes)}.)",
-                 "credito": credito, "video": video, "fuentes": fuentes, "auto_truco": True, "imagenes": imgs,
+                 "credito": credito, "video": video, "fuentes": fuentes, "auto_truco": True, "imagenes": imgs, "wiki": p.get("wiki", ""),
                  "musica": random.choice(["aventura", "suspenso"])}  # variar la música entre trucos
             if t["clave"] in hechos or any(x["clave"] == t["clave"] for x in temas): continue
             temas.insert(0, t); json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)
@@ -380,8 +468,8 @@ def guion_desde_tema(pagina="nivelpro"):
             print("No pude buscar temas nuevos:", str(e)[:120])
     quiere_truco = pagina in TRUCOS_PAGINAS
     # 17-dic: un truco solo sirve si muestra el truco (imágenes de la wiki, mapa, momentos o gameplay propio), no solo el tráiler
-    muestra = lambda t: t.get("tipo") != "truco" or not t.get("auto_truco") or t.get("imagenes") or t.get("mapa") or t.get("momentos")
-    if quiere_truco and not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and t["clave"] not in hechos for t in temas):
+    muestra = lambda t: t.get("tipo") != "truco" or (not t.get("sin_fotos") and (not t.get("auto_truco") or t.get("imagenes") or t.get("mapa") or t.get("momentos")))
+    if quiere_truco and (os.environ.get("FORZAR_JUEGO") or not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and t["clave"] not in hechos for t in temas)):
         try: nuevo_truco(temas, hechos)
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
     temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
@@ -413,6 +501,13 @@ def guion_desde_tema(pagina="nivelpro"):
             if ok: break
         else:
             print("Gemini no cumplió las reglas para", t["clave"]); continue
+        escenas = None
+        if t.get("tipo") == "truco" and t.get("auto_truco"):  # 17-dic: lo que dice la voz tiene que verse en pantalla
+            try: escenas = escenas_del_truco(g["texto"], t)
+            except Exception as e: print("No pude armar las escenas:", type(e).__name__, str(e)[:120])  # noqa: BLE001
+            if not escenas:
+                print("Truco sin fotos de lo que se nombra, no lo hago:", t["clave"]); t["sin_fotos"] = True
+                json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1); continue
         C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
              "video": t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"]), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
@@ -422,6 +517,7 @@ def guion_desde_tema(pagina="nivelpro"):
             C["publicacion"] += "\nTruco: " + t["credito"]  # crédito al jugador siempre
         if t.get("mapa"): C["mapa"] = t["mapa"]
         if t.get("imagenes"): C["imagenes"] = t["imagenes"]
+        if escenas: C["escenas"] = escenas
         if t.get("momentos"): C["momentos"] = t["momentos"]
         if exp:
             C["experimento"] = exp
