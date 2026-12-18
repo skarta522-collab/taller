@@ -23,7 +23,7 @@ def momentos_auto(d):
     """Si el guion no marca los momentos, reparte el video fuente: gancho a 1/3, recorrido por todo,
     revelación en el último tercio y final cerca del cierre."""
     p = lambda f: round(max(0.3, min(d - 2.0, d * f)), 2)
-    return {"gancho": p(0.33), "recorrido": [p(i / 12) for i in range(12)],
+    return {"gancho": p(0.33), "recorrido": [p(0.10 + i * 0.065) for i in range(12)],  # 18-dic: sin el arranque del tráiler (logos, clasificación, premios en negro)
             "revelacion": [p(0.70), p(0.75), p(0.80), p(0.85)], "final": [p(0.88), p(0.92), p(0.60)]}
 
 def bajar_video(url, destino):
