@@ -523,7 +523,7 @@ def guion_desde_tema(pagina="nivelpro"):
                 print("Truco sin fotos de lo que se nombra, no lo hago:", t["clave"]); t["sin_fotos"] = True
                 json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1); continue
         C = {"clave": t["clave"], "serie": t.get("serie", ("LA HISTORIA DE " if t.get("tipo") == "historia" else "SECRETOS DE ") + t["juego"].upper()), "titulo": g["titulo"],
-             "video": t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
+             "video": (t.get("tipo") == "historia" and clip_xbox(t.get("juego"))) or t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
              "publicacion": g.get("publicacion", ""), "hecho_por": "gemini",
              "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco")}
@@ -573,12 +573,31 @@ def pagina_de_guion(f):
     try: return json.load(open(f)).get("pagina", "nivelpro")
     except Exception: return None  # noqa: BLE001
 
+def clip_xbox(juego):
+    """18-dic: si el dueño subió un clip PROPIO de ese juego (Xbox -> OneDrive -> rama privada clips-xbox), se usa una sola vez.
+    Si no hay clips o la rama no existe, devuelve "" y la fábrica sigue con tráileres, web y Gemini."""
+    if not juego: return ""
+    try:
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, capture_output=True, timeout=120, check=True)
+        indice = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=RAIZ, capture_output=True, text=True, check=True).stdout)
+    except Exception: return ""  # noqa: BLE001
+    usados_f = os.path.join(RAIZ, "temas", "clips_usados.txt")
+    usados = set(open(usados_f).read().split()) if os.path.exists(usados_f) else set()
+    norm = lambda t: set(re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).split())
+    for c in sorted(indice, key=lambda c: c.get("fecha", ""), reverse=True):
+        if c["archivo"] in usados or not (norm(juego) <= norm(c.get("juego")) or norm(c.get("juego")) <= norm(juego)) or not norm(c.get("juego")): continue
+        open(usados_f, "a").write(c["archivo"] + "\n"); print("Clip propio de Xbox para", juego, ":", c["archivo"])
+        return "rama:clips-xbox/" + c["archivo"]
+    return ""
+
 def completar(f):
     """Los guiones escritos a mano (Claude) traen el juego pero no el video ni el cierre: se completan aquí, sin Gemini.
     Devuelve False si no hay video para ese juego (el guion se queda para otro día)."""
     C = json.load(open(f))
     P = PAGINAS.get(C.get("pagina", "nivelpro"), PAGINAS["nivelpro"])
     cambio = False
+    if not C.get("video") and C.get("juego") and C.get("tipo") != "truco":
+        C["video"] = clip_xbox(C["juego"]); cambio = bool(C["video"])
     if not C.get("video") and C.get("juego"):
         sys.path.insert(0, os.path.join(RAIZ, "motor"))
         import temas_auto

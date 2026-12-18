@@ -28,6 +28,11 @@ def momentos_auto(d):
 
 def bajar_video(url, destino):
     if os.path.exists(destino): return
+    if url.startswith("rama:"):  # 18-dic: clip propio de Xbox guardado en una rama privada (rama:clips-xbox/archivo.mp4)
+        rama, ruta = url[5:].split("/", 1)
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", rama], cwd=RAIZ, check=True)
+        with open(destino, "wb") as o: subprocess.run(["git", "show", "FETCH_HEAD:" + ruta], cwd=RAIZ, stdout=o, check=True)
+        return
     if os.path.exists(os.path.join(RAIZ, url)):
         shutil.copy(os.path.join(RAIZ, url), destino); return
     if url.lower().split("?")[0].endswith((".mp4", ".mov", ".webm")):
