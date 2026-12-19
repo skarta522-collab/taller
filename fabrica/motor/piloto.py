@@ -130,8 +130,14 @@ def respaldo_ia(prompt):
         return json.loads(t[i:j + 1])
     opciones = [("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions",
                  [os.environ.get("GROQ_MODELO", "")] + ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]),
+                # 19-dic prueba real: glm-4.5-flash y glm-4.6v-flash responden gratis; 4.7-flash a veces dice "saturado"; 5.3 es de pago
                 ("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions",
-                 [os.environ.get("GLM_MODELO", "")] + ["glm-4.7-flash", "glm-4.5-flash"])]
+                 [os.environ.get("GLM_MODELO", "")] + ["glm-4.5-flash", "glm-4.6v-flash", "glm-4.7-flash"]),
+                # GitHub Models se probó el 19-dic: ya no responde (solo devuelve "OK"); no se usa
+                ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions",  # EE. UU., modelos gratis (:free), sin tarjeta
+                 [os.environ.get("OPENROUTER_MODELO", "")] + ["openrouter/free", "z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free"]),
+                ("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions",  # EE. UU., nivel gratis, sin tarjeta
+                 [os.environ.get("SAMBANOVA_MODELO", "")] + ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b", "DeepSeek-V3.1"])]
     for nombre, url, modelos in opciones:
         llave = os.environ.get(nombre, "").strip()
         if not llave: continue

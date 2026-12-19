@@ -2,7 +2,7 @@ name: Probar IA de respaldo (sin publicar)
 # 19-dic-2026: prueba mínima de las llaves de respaldo (GLM de Z.ai y Groq). Solo dice si responden; nunca muestra la llave.
 on:
   workflow_dispatch:
-permissions: {contents: read, models: read}
+permissions: {contents: read}
 jobs:
   probar:
     runs-on: ubuntu-latest
@@ -11,8 +11,9 @@ jobs:
       - name: Probar
         env:
           GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          MODELOS_GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
@@ -33,6 +34,7 @@ jobs:
                   except Exception as e:
                       print(nombre, m, ": falló", type(e).__name__, str(e)[:100].replace(k, "***"))
           probar("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions", ["glm-4.7-flash", "glm-4.5-flash", "glm-5.3-flash", "glm-4.6v-flash"])
-          probar("MODELOS_GITHUB_TOKEN", "https://models.github.ai/inference/chat/completions", ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "meta/Llama-3.3-70B-Instruct"])
+          probar("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", ["openrouter/free", "z-ai/glm-5.3:free"])
+          probar("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions", ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b"])
           probar("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"])
           PY

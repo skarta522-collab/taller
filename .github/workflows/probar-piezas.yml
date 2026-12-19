@@ -18,6 +18,8 @@ jobs:
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}   # 19-dic: IA de respaldo gratis si Gemini no da
           GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
         run: |
           cd fabrica/motor && python3 -c '
           import piloto
