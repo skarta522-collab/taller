@@ -100,7 +100,7 @@ def main():
         if isinstance(word, list): word, n = word
         c = 0
         for w in W:
-            if w[0].strip("¿?¡!.,:;…") == word:
+            if w[0].strip("¿?¡!.,:;…؟،؛\"«»") == word:
                 c += 1
                 if c == n: return w[1] + 0.4
         raise SystemExit(f"La palabra '{word}' (vez {n}) no está en el texto narrado.")
