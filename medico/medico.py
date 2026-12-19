@@ -32,23 +32,27 @@ RECETAS = [
     ("sin_minutos", r"spending limit|recent account payments have failed|billing", "avisar",
      "GitHub dejó sin minutos a la privada. La fábrica sigue en el taller gratis; dile a Claude para pasar lo que falte."),
 ]
-VIGILAR = [(PRIV, "publicar-facebook.yml"), (PRIV, "tiktok-buffer.yml"), (PRIV, "clips-xbox.yml"), (PRIV, "medidor.yml"),
-           (YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml")]
+# 19-dic: la llave del taller NO tiene permiso de Actions en la privada (decisión de Jhossep por seguridad).
+# La privada se relanza sola con su propio "Reintento"; aquí se vigila y relanza solo lo del taller.
+VIGILAR = [(YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml")]
 # Horarios (UTC) en que cada flujo tiene que haber corrido, y cómo relanzarlo si GitHub se lo saltó
-HORARIOS = {(PRIV, "publicar-facebook.yml"): ([(11, 30), (17, 30), (23, 30), (1, 0)], {"publicar_ya": "si"}),
-            (PRIV, "tiktok-buffer.yml"): ([(18, 0), (1, 30)], {"modo": "publicar"}),
-            (YO, "fabrica-tarde.yml"): ([(19, 7)], {})}
+HORARIOS = {(YO, "fabrica-tarde.yml"): ([(12, 7), (15, 37), (19, 7), (22, 37), (2, 7)], {})}
 
 def cargar():
     try: return json.load(open(BIT))
     except Exception: return {"hechos": {}, "nuevos": [], "avisos": {}}
 
 def avisar(B, clave, texto):
-    """Aviso al celular por el flujo 'Aviso del medico' de la privada (el tema de ntfy no vive en el repo público).
-    No repite el mismo aviso más de una vez cada 12 h."""
+    """Aviso al celular: escribe aviso.txt en la rama 'avisos-medico' de la privada (solo contenido, sin permisos de Actions);
+    un flujo de esa rama lo manda por ntfy. No repite el mismo aviso más de una vez cada 12 h."""
     if AHORA - B["avisos"].get(clave, 0) < 12 * 3600: return
-    r = api(f"repos/{PRIV}/actions/workflows/medico-aviso.yml/dispatches", datos={"ref": "main", "inputs": {"texto": texto[:900]}}, metodo="POST")
-    print("AVISO:", texto, "" if not (isinstance(r, dict) and r.get("_error")) else f"(no pude mandarlo: {r})")
+    import base64
+    ruta = f"repos/{PRIV}/contents/aviso.txt"
+    ant = api(ruta + "?ref=avisos-medico")
+    datos = {"message": "Aviso del médico", "branch": "avisos-medico", "content": base64.b64encode(texto[:900].encode()).decode()}
+    if isinstance(ant, dict) and ant.get("sha"): datos["sha"] = ant["sha"]
+    r = api(ruta, datos=datos, metodo="PUT")
+    print("AVISO:", texto, "" if not (isinstance(r, dict) and r.get("_error")) else f"(no pude mandarlo: {r.get('_error')})")
     B["avisos"][clave] = AHORA
 
 def tok(repo): return LLAVE if repo == PRIV else PROPIO
