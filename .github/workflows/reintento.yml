@@ -1,0 +1,20 @@
+name: Reintento del taller (relanza una vez lo que falló)
+# 19-dic-2026: si una tanda del taller falla, se relanza una vez con la llave propia del taller (sin llaves nuevas).
+# El taller es público: sus minutos son gratis.
+on:
+  workflow_run:
+    workflows: ["Fabrica de reels - corrida diaria (taller)", "Fabrica de reels - tanda de la tarde (taller)", "Medico de la fabrica (cada hora)"]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  relanzar:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 60
+          gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}/rerun-failed-jobs" && echo "Relanzada una vez."

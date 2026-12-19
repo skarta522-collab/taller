@@ -4,6 +4,12 @@ name: Fabrica de reels - tanda de la tarde (taller)
 on:
   schedule:
     - cron: "7 19 * * *"   # 2:07 pm; a la hora en punto GitHub atrasa o se salta corridas
+    # 19-dic (su sí): más tandas en el día para llenar todos los canales. Gratis (repo público); si Gemini no tiene cupo
+    # usa los guiones guardados. Corre cada ~3-4 h: 7 am, 10:30 am, 5:30 pm, 9 pm (más la de madrugada y la de las 2 pm).
+    - cron: "7 12 * * *"
+    - cron: "37 15 * * *"
+    - cron: "37 22 * * *"
+    - cron: "7 2 * * *"
     - cron: "44 19 * * *"   # respaldo: solo arma si la principal no arrancó
   workflow_dispatch:
 permissions:
