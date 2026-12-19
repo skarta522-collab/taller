@@ -128,10 +128,23 @@ def _gemini(prompt, clave):
             print("No pude listar modelos:", str(e)[:120])
         for m in ("gemini-flash-latest", "gemini-flash-lite-latest"):  # respaldos conocidos (el lite tiene más cupo diario)
             if m not in _MODELOS: _MODELOS.append(m)
-    cuerpo = {"contents": [{"parts": [{"text": prompt}]}],
-              "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}}
+        # 19-dic: Gemma va con la MISMA llave pero tiene su propio cupo gratis, mucho más grande (~14.400 pedidos/día):
+        # cuando Flash y Lite se acaban, los guiones siguen saliendo con Gemma en vez de parar.
+        try:
+            lista = json.load(urllib.request.urlopen(urllib.request.Request(
+                "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", headers={"x-goog-api-key": clave}), timeout=30))
+            gem = [m["name"].split("/")[-1] for m in lista.get("models", []) if "gemma" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
+            tam = lambda n: max([int(x) for x in re.findall(r"(\d+)b", n)] or [0])
+            ver = lambda n: [int(x) for x in re.findall(r"gemma-(\d+)", n)] or [0]
+            for m in sorted(gem, key=lambda n: (ver(n), tam(n)), reverse=True)[:2]:
+                if m not in _MODELOS: _MODELOS.append(m)
+        except Exception as e:  # noqa: BLE001
+            print("No pude listar Gemma:", str(e)[:100])
     error = None
     for modelo in list(_MODELOS):  # si un modelo está saturado, esperar y reintentar, luego probar el siguiente
+        gemma = "gemma" in modelo  # Gemma no acepta el modo JSON: se le pide en el texto y se recorta la respuesta
+        cuerpo = {"contents": [{"parts": [{"text": prompt + ("\n\nResponde SOLO con el JSON, sin texto antes ni después." if gemma else "")}]}],
+                  "generationConfig": {"temperature": 0.8} if gemma else {"responseMimeType": "application/json", "temperature": 0.8}}
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
         lentos = 0  # 17-dic: los "no contestó" gastaban hasta 5 min por llamada y la corrida salió con 2 de 5 reels
         for espera in (0, 20, 60):
@@ -140,7 +153,11 @@ def _gemini(prompt, clave):
             try:
                 req = urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "x-goog-api-key": clave})
                 r = json.load(urllib.request.urlopen(req, timeout=45))
-                return json.loads(r["candidates"][0]["content"]["parts"][0]["text"])
+                t = r["candidates"][0]["content"]["parts"][0]["text"]
+                if gemma:
+                    i = min([x for x in (t.find("{"), t.find("[")) if x >= 0] or [0]); j = max(t.rfind("}"), t.rfind("]"))
+                    t = t[i:j + 1]
+                return json.loads(t)
             except (KeyError, IndexError, ValueError) as e:  # respuesta vacía o JSON roto: reintentar
                 error = e; print("Respuesta rara de", modelo, "-", str(e)[:120]); continue
             except urllib.error.HTTPError as e:
