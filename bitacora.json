@@ -1,0 +1,36 @@
+{
+ "hechos": {
+  "fabrica-tarde.yml@2026-12-19T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "50455262378": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-19T06:36:41Z"
+  },
+  "fabrica-tarde.yml@2026-12-19T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-19T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  }
+ },
+ "nuevos": [
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 50455262378,
+   "cuando": "2026-12-19T06:36:41Z"
+  }
+ ],
+ "avisos": {
+  "permiso_publicar-facebook.yml": 1797660387.9588373,
+  "permiso_tiktok-buffer.yml": 1797660387.9588373,
+  "permiso_clips-xbox.yml": 1797660387.9588373,
+  "permiso_medidor.yml": 1797660387.9588373,
+  "nuevo50455262378": 1797664650.435648
+ },
+ "reserva": 23
+}
