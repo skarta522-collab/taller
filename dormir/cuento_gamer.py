@@ -102,7 +102,7 @@ def main():
         for n, (a, b, t) in enumerate(subs, 1):
             idx = max(i for i, l in enumerate(lim) if l <= a); a2, b2 = a - 2.0 * idx, b - 2.0 * idx
             fs.write(f"{n}\n{srt_t(a2)} --> {srt_t(b2)}\n{t}\n\n")
-    t1, t2 = (g.get("miniatura") or ["HISTORIA PARA DORMIR", ""]) + [""] * 2
+    t1, t2 = ((g.get("miniatura") or ["HISTORIA PARA DORMIR", ""]) + ["", ""])[:2]
     miniatura(os.path.join(OUT, "escena_1.png"), os.path.join(OUT, "miniatura.jpg"), t1, t2)
     cred = "\n".join(f"- \"{c['title']}\" de {c.get('creator') or 'autor anónimo'} ({c['license'].upper()}), {c['foreign_landing_url']}" for c in creditos)
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
