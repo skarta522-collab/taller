@@ -179,12 +179,14 @@ def instagram_de(pid, tok):
     except Exception as e:  # noqa: BLE001
         print("No pude leer el Instagram de la página:", str(e)[:150]); return None, None
 
-def subir_ig(k, ig, tok, extra=""):
+def subir_ig(k, ig, tok, extra="", destino=None):
     """Sube el reel al Instagram por carga directa (no necesita enlace público) y lo publica."""
     import time
     video = traer(V, k)  # si está en Releases, lo baja
     ft = os.path.join(V, k + "_publicacion.txt")
     txt = ((open(ft).read().strip() if os.path.exists(ft) else "") + extra)[:2100]
+    if destino and destino != pagina_de(k):  # 19-dic: copia en otro Instagram: versión y texto distintos
+        from variante import texto_distinto; video = variante(video, destino); txt = texto_distinto(txt, destino)[:2100]
     r = post(f"{API}/{ig}/media", {"media_type": "REELS", "upload_type": "resumable", "caption": txt, "access_token": tok})
     cid = r["id"]; datos = open(video, "rb").read()
     post(r.get("uri") or f"https://rupload.facebook.com/ig-api-upload/v21.0/{cid}", cuerpo=datos,
@@ -394,8 +396,9 @@ def subir(k, pid, tok, pagina=None, cuando=None):
         txt += "\n\n💬 Escríbenos por WhatsApp: https://wa.me/" + WA_LINK[pag]
     if pag == "kratox" and "workers.dev" not in txt:
         txt += "\n\n🎮 Ver página: https://kratoxgames.skarta522.workers.dev"
-    if pagina and pagina != pagina_de(k):  # 19-dic: una copia para otra página va como versión distinta
+    if pagina and pagina != pagina_de(k):  # 19-dic: una copia para otra página va como versión distinta y con otro texto
         video = variante(video, pagina)
+        from variante import texto_distinto; txt = texto_distinto(txt, pagina)
     r = post(f"{API}/{pid}/video_reels", {"upload_phase": "start", "access_token": tok})
     vid = r["video_id"]
     datos = open(video, "rb").read()
@@ -444,6 +447,25 @@ def retirar_programado(E, clave):
     E["programados"] = quedan
     E["ig_pend"] = [x for x in E.get("ig_pend", []) if x[0] != clave]
 
+def reprogramar_copias(E):
+    """19-dic: las copias idénticas que estaban PROGRAMADAS (y aún no salen) se quitan de Facebook y vuelven a la cola de
+    copias, para salir en versión distinta y en días distintos. No toca nada ya publicado ni las originales."""
+    import time
+    FB = _FB or paginas_fb(); _FB.update(FB); quedan = []; n = 0
+    for it in E.get("programados", []):
+        k, vid, pag, ts = it
+        if "@" in k and ts > time.time() + 600 and pag in FB:
+            try:
+                urllib.request.urlopen(urllib.request.Request(f"{API}/{vid}?access_token={urllib.parse.quote(FB[pag][1])}", method="DELETE"), timeout=60)
+                base = k.split("@")[0]; E["publicados"].pop(k, None)
+                if ts in E.get("agenda", {}).get(pag, []): E["agenda"][pag].remove(ts)
+                E["ig_pend"] = [x for x in E.get("ig_pend", []) if not (x[0] == base and x[1] == pag)]
+                E.setdefault("espejo_pend", []).append([base, pag]); n += 1; continue
+            except Exception as e: print("No pude quitar la copia programada", k, str(e)[:150])  # noqa: BLE001
+        quedan.append(it)
+    E["programados"] = quedan; E["copias_reprogramadas_19dic"] = time.time()
+    print("Copias idénticas quitadas para reprogramar en versión distinta:", n)
+
 IDIOMAS = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}  # 19-dic: canales de YouTube (no van a Facebook; los manda tiktok_buffer.py)
 
 def publicar(E):
@@ -452,7 +474,10 @@ def publicar(E):
         E["publicados"][k] = {"youtube": pagina_de(k), "listo": time.time()}; E["aprobados"].remove(k)
         print("Listo para YouTube", pagina_de(k), ":", k)
     pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
-    E.setdefault("programados", []); E.setdefault("ig_pend", []); viejos = E.pop("espejo_pend", [])
+    E.setdefault("programados", []); E.setdefault("ig_pend", [])
+    if not E.get("copias_reprogramadas_19dic"):  # 19-dic (su "Sí, reprogámalas"): una sola vez
+        reprogramar_copias(E)
+    viejos = E.pop("espejo_pend", [])
     if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return
     FB = paginas_fb(); _FB.clear(); _FB.update(FB)
     if not FB: print("Falta el token de Facebook (FB_USER_TOKEN): no se publica."); return
@@ -473,7 +498,7 @@ def publicar(E):
         try:
             ig, usuario = instagram_de(*FB[pag])
             if not ig: print("La página", NOMBRES[pag], "no tiene Instagram de empresa unido."); E["ig_pend"].remove(item); continue
-            mid = subir_ig(k, ig, FB[pag][1], extra=IA_IG if pag != "errocode" else ""); E["publicados"][k + ("" if pagina_de(k) == pag else "@" + pag) + "@ig"] = mid
+            mid = subir_ig(k, ig, FB[pag][1], extra=IA_IG if pag != "errocode" else "", destino=pag); E["publicados"][k + ("" if pagina_de(k) == pag else "@" + pag) + "@ig"] = mid
             try: pl = json.load(urllib.request.urlopen(f"{API}/{mid}?fields=permalink&access_token={urllib.parse.quote(FB[pag][1])}", timeout=30)).get("permalink", "")
             except Exception: pl = ""  # noqa: BLE001
             print("PUBLICADO en Instagram @" + str(usuario), k, mid, pl); avisar("Publicado en Instagram @" + str(usuario), f"El reel {k} salió en Instagram @{usuario}. {pl}")
@@ -491,8 +516,11 @@ def publicar(E):
         E["publicados"][clave] = vid; E["programados"].append([clave, vid, dest, t])
         if dest in CON_INSTAGRAM: E["ig_pend"].append([k, dest, t])
         print("PROGRAMADO", k, NOMBRES.get(dest, dest), fecha(t)); return t
-    for k, esp in viejos:  # copias que quedaron en la cola vieja
-        if esp in FB and k + "@" + esp not in E["publicados"]: programar(k, esp, 0)
+    cuenta = {}
+    for k, esp in viejos:  # copias que quedaron en la cola vieja: versión distinta y en días distintos (2, 4, 6, 8)
+        if esp in FB and k + "@" + esp not in E["publicados"]:
+            i = cuenta[k] = cuenta.get(k, -1) + 1
+            programar(k, esp, time.time() + 86400 * (2 + 2 * i), como=esp)
     resumen = []
     for k in pend:
         pag = pagina_de(k)

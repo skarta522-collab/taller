@@ -151,7 +151,10 @@ def publicar():
         ft = os.path.join(V, base + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
         from llamado import con_llamado; texto = con_llamado(texto, base, pag)  # pregunta + seguir (17-dic)
         try:
-            pid = publicar_en(canal["id"], subir(org, traer(V, base)), texto)
+            from variante import variante, texto_distinto  # 19-dic: la copia en la segunda cuenta va distinta
+            archivo = traer(V, base)
+            if esp: archivo, texto = variante(archivo, usuario), texto_distinto(texto, usuario)
+            pid = publicar_en(canal["id"], subir(org, archivo), texto)
         except SystemExit as e:
             print("No salió en TikTok", usuario, k, e); avisar("TikTok: no salió " + k, str(e)[:300]); continue
         R[k] = {"tiktok": usuario, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
@@ -189,7 +192,10 @@ def rutas_yt(E, R, futuro):
         for k in publ:
             if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or not filtro(k): continue
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
-            try: pid = publicar_yt(subir(org, traer(V, k)), texto, (texto.split("\n")[0] or k).strip(), canal)
+            archivo = traer(V, k)
+            if clave == "yt_gamer" and gta6(k):  # 19-dic: el mismo truco ya va a "Secretos de GTA 6": a Secretos Gamer va distinto
+                from variante import variante, texto_distinto; archivo, texto = variante(archivo, "yt_gamer"), texto_distinto(texto, "yt_gamer")
+            try: pid = publicar_yt(subir(org, archivo), texto, (texto.split("\n")[0] or k).strip(), canal)
             except SystemExit as e: print("No salió en YouTube", clave, k, e); avisar("YouTube: no salió " + k, str(e)[:300]); break
             R[k + "#" + clave] = {"youtube": nombre or "Secretos Gamer", "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
             json.dump(R, open(REG, "w"), indent=1); print("ENVIADO A YOUTUBE", nombre or "Secretos Gamer", k); break
