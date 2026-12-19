@@ -502,7 +502,10 @@ def nuevo_truco(temas, hechos):
                  "musica": random.choice(["aventura", "suspenso"])}  # variar la música entre trucos
             if t["clave"] in hechos or any(x["clave"] == t["clave"] for x in temas): continue
             temas.insert(0, t); json.dump(temas, open(TEMAS, "w"), ensure_ascii=False, indent=1)
-            print("Truco nuevo:", g, "-", t["tema"], "| fuentes:", fuentes); return t
+            print("Truco nuevo:", g, "-", t["tema"], "| fuentes:", fuentes)
+            if "meta de me gusta" in os.environ.get("FORZAR_TRUCO", ""):  # el truco prometido sale una sola vez; el resto de la tanda sigue normal
+                os.environ.pop("FORZAR_TRUCO", None); os.environ.pop("FORZAR_JUEGO", None)
+            return t
     return None
 
 def ganchos_recientes():
@@ -696,6 +699,8 @@ def uno(pagina="nivelpro"):
         otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and completar(x)]
         if not otros: return None
         f = otros[0]
+    try: poner_meta(f)
+    except Exception as e: print("Meta no puesta:", str(e)[:80])  # noqa: BLE001
     C = json.load(open(f))
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
         r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
@@ -791,8 +796,40 @@ def traducir_hechos(maximo=2):
                 print("Traducción con formato raro", clave, str(e)[:100])
     return hechos
 
+META_LIKES = int(os.environ.get("META_LIKES", "100"))
+def poner_meta(f):
+    """19-dic (idea de Jhossep): 1 de cada 3 trucos en español promete "si llega a N me gusta, subo un truco de dinero mejor".
+    La meta es pequeña a propósito (las páginas son nuevas) para que se cumpla y la gente vea que sí cumplimos."""
+    import zlib
+    C = json.load(open(f))
+    if C.get("tipo") != "truco" or C.get("idioma") or C.get("meta_likes") or zlib.crc32(C["clave"].encode()) % 3: return
+    pc = C.get("palabra_cierre", "Juega")
+    if pc not in C.get("texto", ""): return
+    i = C["texto"].rfind(pc)
+    C["texto"] = C["texto"][:i] + "Si este video llega a cien me gusta, subo un truco de dinero todavía mejor. " + C["texto"][i:]
+    C["meta_likes"] = META_LIKES
+    pub = (C.get("publicacion") or C["titulo"]).split("\n")
+    C["publicacion"] = "\n".join(pub[:1] + [f"🎯 Meta: {META_LIKES} me gusta y subo un truco de dinero todavía mejor."] + pub[1:])
+    json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
+
+def meta_cumplida():
+    """Si el medidor anotó una meta cumplida que aún no se pagó, la siguiente tanda hace un truco de dinero grande de GTA 6."""
+    hechas_f = os.path.join(RAIZ, "temas", "metas_hechas.json")
+    hechas = json.load(open(hechas_f)) if os.path.exists(hechas_f) else []
+    try:
+        subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, capture_output=True, timeout=60)
+        M = json.loads(subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/metas.json"], capture_output=True, text=True, check=True).stdout)
+    except Exception: return  # noqa: BLE001  (todavía no hay metas o no se pudo leer: sigue normal)
+    falta = [k for k in M if k not in hechas]
+    if not falta: return
+    os.environ.setdefault("FORZAR_JUEGO", "Grand Theft Auto VI")
+    os.environ.setdefault("FORZAR_TRUCO", "la forma de ganar MÁS dinero que exista en el juego (el truco de dinero más grande), prometido a la gente al cumplir la meta de me gusta")
+    json.dump(hechas + falta, open(hechas_f, "w"), indent=1); print("Meta cumplida: esta tanda hace el truco de dinero prometido")
+
 def main():
     poner_whatsapp()
+    try: meta_cumplida()
+    except Exception as e: print("Metas saltadas:", str(e)[:100])  # noqa: BLE001
     try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "2")))
     except Exception as e: print("Traducción saltada:", str(e)[:120])  # noqa: BLE001
     if len(sys.argv) > 1 and sys.argv[1] == "despensa":
