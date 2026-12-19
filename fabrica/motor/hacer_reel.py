@@ -43,6 +43,35 @@ def momentos_auto(d):
     return {"gancho": p(0.33), "recorrido": [p(0.10 + i * 0.065) for i in range(12)],  # 18-dic: sin el arranque del tráiler (logos, clasificación, premios en negro)
             "revelacion": [p(0.70), p(0.75), p(0.80), p(0.85)], "final": [p(0.88), p(0.92), p(0.60)]}
 
+def momentos_vivos(src, d):
+    """19-dic (idea tomada de ClippedAI/OpenShorts: elegir los mejores momentos de un video largo): en clips propios de
+    Xbox se saltan las partes muertas (pantalla negra, menú quieto como "Control desconectado") y se reparten los cortes
+    solo por la parte con acción. Usa ffmpeg (freezedetect y blackdetect), sin nada que instalar."""
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-i", src, "-an", "-vf", "scale=320:-2,freezedetect=n=0.003:d=1.5,blackdetect=d=0.8:pix_th=0.12",
+                            "-f", "null", "-"], capture_output=True, text=True, timeout=300).stderr
+        malos = [(float(a), float(b)) for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", r)]
+        ini = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", r)]; fin = [float(x) for x in re.findall(r"freeze_end: ([\d.]+)", r)]
+        malos += [(a, fin[i] if i < len(fin) else d) for i, a in enumerate(ini)]
+        buenos, t = [], 0.0
+        for a, b in sorted(malos):
+            if a > t + 1: buenos.append((t, a))
+            t = max(t, b)
+        if d > t + 1: buenos.append((t, d))
+        total = sum(b - a for a, b in buenos)
+        if not buenos or total < 8: return momentos_auto(d)
+        def p(fr):
+            x = fr * total
+            for a, b in buenos:
+                if x <= b - a: return round(max(a + 0.3, min(b - 1.0, a + x)), 2)
+                x -= b - a
+            return round(buenos[-1][1] - 1.0, 2)
+        print("Clip propio: uso", round(total), "s con acción de", round(d), "s (salto", round(d - total), "s muertos)")
+        return {"gancho": p(0.33), "recorrido": [p(0.04 + i * 0.075) for i in range(12)],
+                "revelacion": [p(0.70), p(0.75), p(0.80), p(0.85)], "final": [p(0.88), p(0.92), p(0.60)]}
+    except Exception as e:  # noqa: BLE001
+        print("No pude buscar partes muertas:", str(e)[:80]); return momentos_auto(d)
+
 def bajar_video(url, destino):
     if os.path.exists(destino): return
     if url.startswith("rama:"):  # 18-dic: clip propio de Xbox guardado en una rama privada (rama:clips-xbox/archivo.mp4)
@@ -196,7 +225,7 @@ def main():
             inserts.append({"img": fotos[j % len(fotos)], "start": round(t, 2), "end": round(min(close, t + 4.0), 2), "y": 374, "w": 692}); t += 5.5; j += 1
 
     # 5) cortes al ritmo
-    T = C.get("momentos") or momentos_auto(dur(src))  # segundos del video fuente
+    T = C.get("momentos") or (momentos_vivos(src, dur(src)) if str(C.get("video", "")).startswith("rama:") else momentos_auto(dur(src)))  # segundos del video fuente
     def fill(t0, t1, step, srcs):
         out = []; t = t0; i = 0
         while t < t1 - 0.05:
