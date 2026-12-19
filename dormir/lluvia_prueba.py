@@ -203,21 +203,40 @@ def miniatura(ruta_img, destino):
     im.convert("RGB").save(destino, quality=92)
 
 def main():
-    img = os.path.join(OUT, "imagen.png"); imagen(img)
-    creditos = sonido()
-    miniatura(img, os.path.join(OUT, "miniatura.jpg"))
-    loop = os.path.join(OUT, "bucle_60s.mp4"); bucle(fondo(img), loop)
-    mezcla(60, os.path.join(OUT, "_muestra.m4a"))
-    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-i", os.path.join(OUT, "_muestra.m4a"), "-map", "0:v", "-map", "1:a",
-         "-vf", "fade=t=in:d=3", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "copy",
-         "-shortest", "-movflags", "+faststart", os.path.join(OUT, "muestra_1min.mp4")])
-    os.remove(os.path.join(OUT, "_muestra.m4a"))
+    img = os.path.join(OUT, "imagen.png"); loop = os.path.join(OUT, "bucle_60s.mp4")
+    if os.environ.get("REUSAR") == "si" and os.path.exists(img) and os.path.exists(loop):
+        # Usa la imagen, el bucle y la lluvia ya aprobados de otra corrida (no se vuelve a crear nada).
+        creditos = json.load(open(os.path.join(OUT, "creditos.json"))); print("Reuso piezas aprobadas:", sorted(os.listdir(OUT)))
+        liviano = os.path.join(OUT, "_bucle_liviano.mp4")
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", "2500k",
+             "-bufsize", "5000k", "-tune", "film", "-pix_fmt", "yuv420p", "-g", str(FPS * 2), "-movflags", "+faststart", liviano])
+        loop = liviano
+    else:
+        imagen(img)
+        creditos = sonido()
+        miniatura(img, os.path.join(OUT, "miniatura.jpg"))
+        bucle(fondo(img), loop)
+        mezcla(60, os.path.join(OUT, "_muestra.m4a"))
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-i", os.path.join(OUT, "_muestra.m4a"), "-map", "0:v", "-map", "1:a",
+             "-vf", "fade=t=in:d=3", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "copy",
+             "-shortest", "-movflags", "+faststart", os.path.join(OUT, "muestra_1min.mp4")])
+        os.remove(os.path.join(OUT, "_muestra.m4a"))
     if HORAS > 0:
         seg = int(HORAS * 3600); vueltas = math.ceil(seg / SEG)
         mezcla(seg, os.path.join(OUT, "_largo.m4a"))
+        final = os.path.join(OUT, f"video_{HORAS:g}h.mp4")
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-stream_loop", str(vueltas), "-i", loop, "-i", os.path.join(OUT, "_largo.m4a"),
-             "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", str(seg), "-movflags", "+faststart", os.path.join(OUT, f"video_{HORAS:g}h.mp4")])
+             "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", str(seg), "-movflags", "+faststart", final])
         os.remove(os.path.join(OUT, "_largo.m4a"))
+        if loop.endswith("_bucle_liviano.mp4"): os.remove(loop)
+        dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:format=size", "-of", "json", final], capture_output=True, text=True).stdout
+        print("Video largo:", dur.replace("\n", " "))
+        # Revisión: volumen parejo en tres partes (inicio, mitad, final) para que nada despierte.
+        for ini in (0, seg // 2, seg - 300):
+            r = subprocess.run(["ffmpeg", "-nostdin", "-nostats", "-ss", str(ini), "-t", "300", "-i", final, "-vn", "-af", "ebur128", "-f", "null", "-"],
+                               capture_output=True, text=True).stderr
+            m = re.findall(r"M:\s*(-?[0-9.]+)", r); vals = [float(x) for x in m if float(x) > -70]
+            print(f"Volumen desde {ini // 60} min: promedio {sum(vals) / max(len(vals), 1):.1f}, máximo {max(vals, default=0):.1f} (LUFS momentáneo)")
     cred = "\n".join(f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
     # Regla de títulos (19-dic, pedido de Jhossep: "un nombre que la gente los encuentre"): primero la frase que la gente
     # busca ("Lluvia Relajante para Dormir", "Sonido de Lluvia"), después el juego, y al final horas y "Sin Anuncios

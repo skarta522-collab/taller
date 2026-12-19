@@ -9,28 +9,42 @@ on:
         description: "0 = solo muestra y piezas; 3 = también el video largo de 3 horas"
         required: false
         default: "0"
+      corrida:
+        description: "Vacío = piezas nuevas; número de una corrida anterior = reusar su imagen, bucle y lluvia ya aprobados"
+        required: false
+        default: ""
 permissions:
   contents: read
+  actions: read
 jobs:
   armar:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
       - name: Herramientas
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
           pip install -q numpy pillow > /dev/null 2>&1
+      - name: Traer piezas aprobadas de otra corrida
+        if: ${{ inputs.corrida != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0 fijada por seguridad
+        with:
+          name: dormir-lluvia-vice-city
+          path: salida
+          run-id: ${{ inputs.corrida }}
+          github-token: ${{ github.token }}
       - name: Armar piezas
         env:
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HORAS: ${{ inputs.horas }}
+          REUSAR: ${{ inputs.corrida != '' && 'si' || '' }}
           SALIDA: ${{ github.workspace }}/salida
         run: python3 dormir/lluvia_prueba.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 fijada por seguridad
         with:
-          name: dormir-lluvia-vice-city
+          name: ${{ inputs.corrida != '' && 'dormir-lluvia-vice-city-completo' || 'dormir-lluvia-vice-city' }}
           path: salida/
           retention-days: 14
