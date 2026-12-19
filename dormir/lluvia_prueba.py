@@ -66,7 +66,7 @@ def bucle(img, destino):
     vin = vin.filter(ImageFilter.GaussianBlur(60))
     oscuro = Image.new("RGB", (W, H), (5, 5, 12))
     ff = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
-                           "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "film", "-pix_fmt", "yuv420p",
+                           "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", "2500k", "-bufsize", "5000k", "-tune", "film", "-pix_fmt", "yuv420p",
                            "-g", str(FPS * 2), "-movflags", "+faststart", destino], stdin=subprocess.PIPE)
     for f in range(n):
         z = 1.0 + 0.035 * (1 - math.cos(2 * math.pi * f / n)) / 2  # 1.0 -> 1.035 -> 1.0
@@ -181,7 +181,7 @@ def mezcla(segundos, destino_audio):
         ent += ["-stream_loop", "-1", "-i", os.path.join(OUT, p)]
         filtros.append(f"[{i}:a]volume={1.0 if i == 0 else 0.55}[a{i}]")
     mix = "".join(f"[a{i}]" for i in range(len(pistas))) + f"amix=inputs={len(pistas)}:normalize=0[m];" if len(pistas) > 1 else "[a0]anull[m];"
-    cad = ";".join(filtros) + ";" + mix + f"[m]loudnorm=I=-26:TP=-3:LRA=7,afade=t=in:d=4[s]"
+    cad = ";".join(filtros) + ";" + mix + f"[m]acompressor=threshold=-32dB:ratio=6:attack=20:release=1500:makeup=1,loudnorm=I=-26:TP=-3:LRA=4,afade=t=in:d=4[s]"
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", *ent, "-filter_complex", cad, "-map", "[s]", "-t", str(segundos),
          "-ar", "48000", "-c:a", "aac", "-b:a", "160k", destino_audio])
 
