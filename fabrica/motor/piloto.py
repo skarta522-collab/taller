@@ -50,6 +50,12 @@ PAGINAS = {
                "logo": "vacio.png", "cierre": ["SÍGUENOS PARA MÁS JUEGOS", "ENCUÉNTRALOS EN\\NKRATOX GAMES", "ESCRÍBENOS AL WHATSAPP",
                                                "320 279 9422", "Y VISITA NUESTRA PÁGINA"]},
 }
+# 19-dic: canales de YouTube por idioma. Solo usan guiones ya traducidos (nunca escriben uno nuevo en español).
+IDIOMAS = {"gta6secrets": ["SUBSCRIBE FOR MORE", "GTA 6 SECRETS EVERY DAY", "SUBSCRIBE", "", "NEW TRICKS EVERY DAY"],
+           "gta6de": ["ABONNIEREN FÜR MEHR", "JEDEN TAG NEUE GTA 6 GEHEIMNISSE", "ABONNIEREN", "", "NEUE TRICKS JEDEN TAG"],
+           "gta6ar": ["اشترك للمزيد", "أسرار GTA 6 كل يوم", "اشترك", "", "خدع جديدة كل يوم"]}
+for _p, _c in IDIOMAS.items(): PAGINAS[_p] = {"nombre": _p, "voz_cierre": "", "logo": "vacio.png", "cierre": _c}
+
 def poner_whatsapp():
     """Agrega al cierre el número del botón de WhatsApp de cada página (lo lee publicar.py desde Facebook)."""
     try:
@@ -605,7 +611,7 @@ def completar(f):
         if not C["video"]: print("Sin video para", C["juego"], ": este guion espera."); return False
     if C.get("voz") in (None, "", "dalia", "salome", "gonzalo") and not C.get("voz_elegida"):  # 17-dic: Alonso/Paloma
         C["voz"] = elegir_voz(C.get("clave") or os.path.basename(f), C.get("tipo")); C["voz_elegida"] = True; cambio = True
-    for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "alonso"), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
+    for k, v in (("cierre", P["cierre"]), ("logo", P["logo"]), ("voz", "alonso" if not C.get("idioma") else C.get("voz")), ("palabra_revelacion", "Mira"), ("musica", "aventura")):
         if not C.get(k) or (k == "cierre" and C[k] != v): C[k] = v; cambio = True  # el cierre siempre el de hoy de la página
     if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
     return True
@@ -624,6 +630,7 @@ def uno(pagina="nivelpro"):
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
+    if pagina in IDIOMAS and not propios: print("No hay guiones traducidos para", pagina); return None
     if propios: f = propios[0]
     else:
         try: f = guion_desde_tema(pagina)
@@ -682,18 +689,21 @@ def main():
         return despensa(int(sys.argv[2]) if len(sys.argv) > 2 else 8)
     n = int(os.environ.get("REELS_POR_DIA", "5"))
     hechos, errores, inicio = [], 0, time.time()
-    for _ in range(n + 3):  # unos intentos de más por si alguno falla
+    for i in range(n + 3 + len(IDIOMAS)):  # unos intentos de más por si alguno falla
         if len(hechos) >= n: break
         if time.time() - inicio > 40 * 60:  # el trabajo tiene 60 min: no empezar otro reel y guardar los hechos
             print("Se acabó el tiempo: guardo los", len(hechos), "reels hechos."); break
         try:
-            k = uno(ROTACION[len(hechos) % len(ROTACION)])
+            pag = ROTACION[i % len(ROTACION)]
+            k = uno(pag)
         except Exception as e:  # noqa: BLE001  un reel que falla no tumba los demás
             errores += 1; print("ERROR en un reel:", type(e).__name__, str(e)[:200])
             if errores >= 2: print("Dos errores seguidos: paro y guardo lo hecho."); break
             continue
         errores = 0
-        if k is None: break
+        if k is None:
+            if pag in IDIOMAS: continue  # sin guion traducido para ese canal: sigue con las demás páginas
+            break
         if k: hechos.append(k)
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
         o.write("claves=" + " ".join(hechos) + "\n")
