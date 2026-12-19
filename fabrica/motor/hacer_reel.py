@@ -12,7 +12,16 @@ MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inic
 VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suena robótica": menos cambio de tono (antes -10%, -10Hz)
          "jorge": ["es-MX-JorgeNeural", "+6%", "-2Hz"],  # 17-dic 7:15 pm: también elegido (ajuste de la muestra)
          # 17-dic 7:14 pm: el dueño eligió estas dos (mismo ajuste de las muestras que escuchó)
-         "alonso": ["es-US-AlonsoNeural", "+6%", "+0Hz"], "paloma": ["es-US-PalomaNeural", "+6%", "+0Hz"]}
+         "alonso": ["es-US-AlonsoNeural", "+6%", "+0Hz"], "paloma": ["es-US-PalomaNeural", "+6%", "+0Hz"],
+         # 19-dic: canales por idioma (voces nativas más usadas en Shorts de gaming; se rotan y se mide cuál rinde)
+         "en_andrew": ["en-US-AndrewNeural", "+8%", "+0Hz"], "en_brian": ["en-US-BrianNeural", "+8%", "+0Hz"], "en_ava": ["en-US-AvaNeural", "+6%", "+0Hz"],
+         "de_conrad": ["de-DE-ConradNeural", "+6%", "+0Hz"], "de_florian": ["de-DE-FlorianMultilingualNeural", "+6%", "+0Hz"], "de_seraphina": ["de-DE-SeraphinaMultilingualNeural", "+6%", "+0Hz"],
+         "ar_hamed": ["ar-SA-HamedNeural", "+4%", "+0Hz"], "ar_shakir": ["ar-EG-ShakirNeural", "+4%", "+0Hz"], "ar_zariyah": ["ar-SA-ZariyahNeural", "+4%", "+0Hz"]}
+# Cierre y cartel por idioma (los de otros idiomas no llevan el WhatsApp de Colombia: invitan a suscribirse)
+CIERRES = {"en": ["SUBSCRIBE FOR MORE", "GTA 6 SECRETS EVERY DAY", "SUBSCRIBE", "", "NEW TRICKS EVERY DAY"],
+           "de": ["ABONNIEREN FÜR MEHR", "JEDEN TAG NEUE GTA 6 GEHEIMNISSE", "ABONNIEREN", "", "NEUE TRICKS JEDEN TAG"],
+           "ar": ["اشترك للمزيد", "أسرار GTA 6 كل يوم", "اشترك", "", "خدع جديدة كل يوم"]}
+PORTADA = {"en": "{j}\\NTRICK", "de": "{j}\\NTRICK", "ar": "خدعة في\\N{j}"}
 CIERRE_DEFECTO = ["CIENTOS DE JUEGOS", "EN TU CONSOLA O PC", "ESCRÍBENOS AL WHATSAPP",
                   "320 279 9422", "ACTIVADO EN MINUTOS · GARANTÍA Y SOPORTE"]
 
@@ -21,6 +30,7 @@ def portada(C):  # 18-dic: "TRUCO PARA GTA 6" grande al arrancar (solo trucos)
     if C.get("tipo") != "truco" and not str(C.get("serie", "")).upper().startswith("TRUCO"): return ""
     j = str(C.get("juego", "")).strip(); c = CORTOS.get(j.lower(), j.upper())
     if len(c) > 18: c = c.split(":")[0][:18].strip()
+    if C.get("idioma") in PORTADA: return PORTADA[C["idioma"]].format(j=c or "GTA 6")
     return ("TRUCO PARA\\N" + c) if c else "TRUCO"
 
 def run(cmd): subprocess.run(cmd, check=True)
@@ -61,6 +71,10 @@ async def voz(texto, nombre, salida, palabras):
 
 def main():
     C = json.load(open(sys.argv[1]))
+    # 19-dic (pedido de Jhossep): todos los reels cierran invitando a seguir/suscribirse, antes del cierre de siempre
+    if not C.get("idioma") and C.get("palabra_cierre", "Juega") in C["texto"] and "Síguenos" not in C["texto"]:
+        pc = C.get("palabra_cierre", "Juega"); i = C["texto"].rfind(pc)
+        C["texto"] = C["texto"][:i] + "Síguenos para más trucos. " + C["texto"][i:]
     k = C["clave"]
     trabajo = os.path.join(RAIZ, "trabajo", k); os.makedirs(trabajo, exist_ok=True)
     os.makedirs(os.path.join(RAIZ, "salida"), exist_ok=True)
@@ -190,10 +204,10 @@ def main():
 
     def tarjeta(c):
         fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
-        return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 960)]
+        return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 820)]
     S = {"key": k, "vo": vo, "words": f"vo_{k}_words.json", "logo": LOGO, "logo_w": 520, "bed": C.get("sonido_juego", 0.2),
          "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"), "portada": portada(C),
-         "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRE_DEFECTO),
+         "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRES.get(C.get("idioma"), CIERRE_DEFECTO)),
          "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
          "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])],
          # 17-dic: encuadre variado (completo/acercado) y 1 de cada 3 reels con el sonido del tráiler de fondo en vez de música

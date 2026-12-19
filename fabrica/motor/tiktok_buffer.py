@@ -14,7 +14,7 @@ from guardar_video import traer
 
 V = sys.argv[1]; MODO = sys.argv[2] if len(sys.argv) > 2 else "probar"
 KEY = os.environ.get("BUFFER_API_KEY", "")
-LLAVES = [x for x in (KEY, os.environ.get("BUFFER_API_KEY_2", "")) if x]  # 18-dic: 2ª cuenta de Buffer (canal en árabe y otros)
+LLAVES = [KEY, os.environ.get("BUFFER_API_KEY_2", ""), os.environ.get("BUFFER_API_KEY_3", "")]  # 1: TikToks + GTA 6 Secrets; 2: español, árabe, alemán; 3: Secretos Gamer
 
 def usar(n):
     """Cambia a la cuenta de Buffer número n (0 = la de siempre, 1 = BUFFER_API_KEY_2)."""
@@ -62,7 +62,7 @@ def subir(org, ruta):  # tus: crea y sube en una sola petición (los reels pesan
     return a["id"]
 
 YT_CANAL = "6b256cc7b77058c0401345af"  # YouTube "GTA 6 Secrets" en Buffer (18-dic): SOLO reels en inglés (página gta6secrets)
-YT_ACTIVO = os.environ.get("YOUTUBE_ACTIVO") == "si"  # apagado hasta que Jhossep lo confirme (variable de GitHub)
+# 19-dic: las rutas de YouTube por idioma están encendidas; para apagar una, variable YOUTUBE_APAGADAS (p. ej. "yt_gta6ar")
 
 YT_ES_ACTIVO = os.environ.get("YOUTUBE_ES_ACTIVO") != "no"  # canal YouTube en español: ENCENDIDO 18-dic 12:56 pm (su "que se empiecen a publicar. Automático"); variable YOUTUBE_ES_ACTIVO=no lo apaga
 
@@ -70,7 +70,7 @@ YT_ES_NOMBRE = os.environ.get("YOUTUBE_ES_NOMBRE") or "Secretos de GTA 6"  # nom
 
 def canal_yt_es():
     """Canal de YouTube en español de la 2ª cuenta de Buffer, por nombre exacto. Deja activa la 2ª cuenta."""
-    if len(LLAVES) < 2: return None, None
+    if not LLAVES[1]: return None, None
     usar(1); org = organizacion()
     for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
         if str(c.get("service")).lower() == "youtube" and YT_ES_NOMBRE.strip().lower() in (str(c.get("displayName") or "").strip().lower(), str(c.get("name") or "").strip().lower()):
@@ -141,16 +141,6 @@ def publicar():
         if k.startswith("prueba") or k in R or k in futuro: continue
         if esp and not (esp == "gamepassbogota" and (base.startswith("gta6_") or base.startswith("truco_grand_theft_auto_vi"))): continue  # 18-dic: copias solo de trucos GTA 6 a ultimat7
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
-        if pag == "gta6secrets":  # inglés → YouTube GTA 6 Secrets (nunca los de español)
-            if not YT_ACTIVO or hechos.get("youtube", 0) >= POR: continue
-            ft = os.path.join(V, base + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
-            titulo = (texto.split("\n")[0] or base).strip()
-            try: pid = publicar_yt(subir(org, traer(V, base)), texto, titulo)
-            except SystemExit as e: print("No salió en YouTube", k, e); avisar("YouTube: no salió " + k, str(e)[:300]); continue
-            R[k] = {"youtube": "GTA 6 Secrets", "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
-            hechos["youtube"] = hechos.get("youtube", 0) + 1
-            print("ENVIADO A YOUTUBE", k); avisar("Enviado a YouTube GTA 6 Secrets", f"El reel {k} se mandó a YouTube por Buffer.")
-            json.dump(R, open(REG, "w"), indent=1); continue
         usuario = DEST.get(pag)
         if not usuario or hechos.get(usuario, 0) >= POR: continue
         canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
@@ -166,18 +156,41 @@ def publicar():
         print("ENVIADO A TIKTOK", k, "@" + usuario); avisar("Enviado a TikTok @" + usuario, f"El reel {k} se mandó a TikTok @{usuario} por Buffer.")
         json.dump(R, open(REG, "w"), indent=1)
     if not hechos: print("Nada nuevo para TikTok.")
-    if YT_ES_ACTIVO:  # 18-dic: trucos en español (los originales de Facebook, sin copias) → YouTube Shorts en español, 1 por corrida
-        org2, canal = canal_yt_es()
-        if not canal: print("No encontré el canal de YouTube en español en la 2ª cuenta de Buffer.")
-        for k in (E.get("publicados", {}) if canal else []):
-            if "@" in k or k.startswith("prueba") or (k + "#yt_es") in R or k in futuro or R.get(k, {}).get("viejo"): continue
-            if not (k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")): continue  # 18-dic: canales SOLO de GTA 6
+    rutas_yt(E, R, futuro)
+
+IDIOMAS_YT = {"gta6secrets": (0, "GTA 6 Secrets"), "gta6de": (1, "GTA 6 Geheimnisse"), "gta6ar": (1, "أسرار GTA 6")}
+APAGADAS = {x.strip() for x in os.environ.get("YOUTUBE_APAGADAS", "").split(",") if x.strip()}  # p. ej. "yt_gamer,yt_gta6ar"
+
+def rutas_yt(E, R, futuro):
+    """19-dic: un Short por canal y por corrida. Cada canal recibe solo lo suyo:
+    Secretos de GTA 6 = trucos de GTA 6 en español; Secretos Gamer = todos los juegos en español;
+    GTA 6 Secrets / Geheimnisse / árabe = solo los reels hechos en ese idioma (página del reel)."""
+    publ = E.get("publicados", {})
+    def pag(k):
+        f = os.path.join(V, k + "_pagina.txt"); return open(f).read().strip() if os.path.exists(f) else "nivelpro"
+    gta6 = lambda k: k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")
+    rutas = [("yt_es", 1, YT_ES_NOMBRE, lambda k: gta6(k) and pag(k) not in IDIOMAS_YT),
+             ("yt_gamer", 2, None, lambda k: not k.startswith("errocode_") and pag(k) not in IDIOMAS_YT)]
+    rutas += [("yt_" + p, n, nombre, (lambda k, p=p: pag(k) == p)) for p, (n, nombre) in IDIOMAS_YT.items()]
+    for clave, n, nombre, filtro in rutas:
+        if clave in APAGADAS or (clave == "yt_es" and not YT_ES_ACTIVO): continue
+        if not LLAVES[n]: print("Falta la llave", n + 1, "de Buffer para", nombre or clave); continue
+        usar(n)
+        try:
+            org = organizacion()
+            ch = gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]
+        except SystemExit as e: print("Buffer", n + 1, "no respondió:", e); continue
+        canal = next((c["id"] for c in ch if str(c.get("service")).lower() == "youtube" and (nombre is None or nombre.strip().lower() in
+                      (str(c.get("displayName") or "").strip().lower(), str(c.get("name") or "").strip().lower()))), None)
+        if not canal: print("No encontré el canal", nombre or "de YouTube", "en la cuenta", n + 1, "de Buffer"); continue
+        for k in publ:
+            if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or not filtro(k): continue
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
-            try: pid = publicar_yt(subir(org2, traer(V, k)), texto, (texto.split("\n")[0] or k).strip(), canal)
-            except SystemExit as e: print("No salió en YouTube español", k, e); avisar("YouTube español: no salió " + k, str(e)[:300]); break
-            R[k + "#yt_es"] = {"youtube_es": canal, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
-            json.dump(R, open(REG, "w"), indent=1); print("ENVIADO A YOUTUBE ESPAÑOL", k); break
-        usar(0)
+            try: pid = publicar_yt(subir(org, traer(V, k)), texto, (texto.split("\n")[0] or k).strip(), canal)
+            except SystemExit as e: print("No salió en YouTube", clave, k, e); avisar("YouTube: no salió " + k, str(e)[:300]); break
+            R[k + "#" + clave] = {"youtube": nombre or "Secretos Gamer", "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+            json.dump(R, open(REG, "w"), indent=1); print("ENVIADO A YOUTUBE", nombre or "Secretos Gamer", k); break
+    usar(0)
 
 def estado():
     """17-dic (lección): Buffer dice "enviado", pero ¿TikTok lo publicó de verdad? Solo lectura: pregunta a Buffer
@@ -213,7 +226,7 @@ def cuenta():
 
 def youtube():
     """Solo mira (18-dic): canales de Buffer (todos, de las dos cuentas) y qué pide YouTube. No publica nada."""
-    for n in range(len(LLAVES)):
+    for n in [i for i in range(len(LLAVES)) if LLAVES[i]]:
         usar(n); org = organizacion()
         for c in gql("query($i: ChannelsInput!){ channels(input:$i){ id name displayName service } }", {"i": {"organizationId": org}})["channels"]:
             print(f"CUENTA {n + 1} CANAL:", c.get("service"), "|", c.get("displayName") or c.get("name"), "|", c.get("name"), "| id", c.get("id"))

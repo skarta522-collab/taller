@@ -13,7 +13,7 @@ from revisar_reel import revisar
 
 def ntfy_simple(titulo, texto, tema=None):
     urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{tema or TEMA}", texto.encode(), {"Title": titulo}), timeout=30)
-NOMBRES = {"nivelpro": "Nivel Pro y Colombia game pass Ultimate", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "errocode": "Errocode (Facebook e Instagram)"}
+NOMBRES = {"nivelpro": "Nivel Pro y Colombia game pass Ultimate", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "errocode": "Errocode (Facebook e Instagram)", "gta6secrets": "YouTube GTA 6 Secrets (inglés)", "gta6de": "YouTube GTA 6 Geheimnisse (alemán)", "gta6ar": "YouTube GTA 6 en árabe", "secretosgamer": "YouTube Secretos Gamer"}
 
 def leer(f, defecto=""):
     f = os.path.join(CARP, f)

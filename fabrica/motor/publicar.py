@@ -422,8 +422,13 @@ def retirar_programado(E, clave):
     E["programados"] = quedan
     E["ig_pend"] = [x for x in E.get("ig_pend", []) if x[0] != clave]
 
+IDIOMAS = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}  # 19-dic: canales de YouTube (no van a Facebook; los manda tiktok_buffer.py)
+
 def publicar(E):
     import time
+    for k in [k for k in E["aprobados"] if pagina_de(k) in IDIOMAS]:
+        E["publicados"][k] = {"youtube": pagina_de(k), "listo": time.time()}; E["aprobados"].remove(k)
+        print("Listo para YouTube", pagina_de(k), ":", k)
     pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
     E.setdefault("programados", []); E.setdefault("ig_pend", []); viejos = E.pop("espejo_pend", [])
     if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return

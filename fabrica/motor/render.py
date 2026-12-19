@@ -82,7 +82,7 @@ ev(0,main,r"{\pos(360,110)\fad(200,0)}"+S["series"],2,"B")
 ev(0,main,r"{\pos(360,180)\fs46\fad(200,0)}"+S["title"])
 if S.get("portada"):  # 18-dic (su pedido): cartel grande en el primer segundo, p. ej. "TRUCO PARA GTA 6", para enganchar
     ev(0,1.9,r"{\pos(360,600)\fs78\fscx70\fscy70\t(0,160,\fscx108\fscy108)\t(160,300,\fscx100\fscy100)\fad(0,250)}"+S["portada"],4,"B")
-for c in S.get("cards",[]): ev(c[1],c[2],r"{\pos(360,"+str(c[3] if len(c)>3 else 960)+r")\fs34\fad(120,80)}"+c[0],3,"B")
+for c in S.get("cards",[]): ev(c[1],c[2],r"{\pos(360,"+str(c[3] if len(c)>3 else 820)+r")\fs34\fad(120,80)}"+c[0],3,"B")
 ws=[[script[k].upper(),T[k][0]+off,T[k][1]+off] for k in range(len(script))]
 groups=[];cur=[]
 for x in ws:
@@ -96,19 +96,19 @@ for gi,g in enumerate(groups):
         txt=" ".join((r"{\c"+G+r"\fscx115\fscy115}"+y[0]+r"{\c"+W+r"\fscx100\fscy100}") if j==i else y[0] for j,y in enumerate(g))
         fs=80 if len(" ".join(y[0] for y in g))<=14 else 68
         # 17-dic: más grandes y más arriba (en 1120 los tapaban el texto y los botones de Facebook/TikTok)
-        ev(a,b,r"{\pos(360,1035)\fs"+str(fs)+"}"+txt)
+        ev(a,b,r"{\pos(360,915)\fs"+str(fs)+"}"+txt)  # 19-dic: zona segura (YouTube tapa el 20-25 % de abajo y la franja derecha)
 e=list(S["end"])+["","","","",""]
 wa="WHATSAPP" in e[2]  # cierre con WhatsApp: botón verde de WhatsApp con el número
 ev(main,total,r"{\pos(360,240)\fs50\c"+G+r"\fad(200,0)}"+e[0])
-ev(main+0.3,total,r"{\pos(360,800)\fs44\fad(200,0)}"+e[1])
+ev(main+0.3,total,r"{\pos(360,720)\fs44\fad(200,0)}"+e[1])
 if wa and e[3]:
-    ev(main+0.6,total,r"{\pos(360,960)\fad(200,0)}"+e[2]+r"\N{\fs60}"+e[3],2,"WA")
+    ev(main+0.6,total,r"{\pos(360,850)\fad(200,0)}"+e[2]+r"\N{\fs60}"+e[3],2,"WA")
 elif e[2].startswith("VER P"):  # botón azul "Ver página" (Kratox)
-    ev(main+0.6,total,r"{\pos(360,960)\fad(200,0)}"+e[2],2,"VP")
+    ev(main+0.6,total,r"{\pos(360,850)\fad(200,0)}"+e[2],2,"VP")
 else:
-    ev(main+0.6,total,r"{\pos(360,900)\fad(200,0)\fs36}"+e[2],2,"WA" if wa else "B")
-    if e[3]: ev(main+0.9,total,r"{\pos(360,1010)\fs64\c"+G+r"\fad(200,0)}"+e[3])
-if e[4]: ev(main+1.2,total,r"{\pos(360,1110)\fs30\fad(200,0)}"+e[4])
+    ev(main+0.6,total,r"{\pos(360,820)\fad(200,0)\fs36}"+e[2],2,"WA" if wa else "B")
+    if e[3]: ev(main+0.9,total,r"{\pos(360,900)\fs64\c"+G+r"\fad(200,0)}"+e[3])
+if e[4]: ev(main+1.2,total,r"{\pos(360,960)\fs30\fad(200,0)}"+e[4])
 open(f"subs_{tag}.ass","w").write("\n".join(L)+"\n")
 subprocess.run(["ffmpeg","-nostdin","-v","error","-y","-i",seq,"-i",vo,"-loop","1","-i",S["logo"],"-stream_loop","-1","-i",S["music"],*sum([["-loop","1","-i",x["img"]] for x in S.get("inserts",[])],[]),"-filter_complex",fc,"-map","[vout]","-map","[aout]","-t",f"{total:.2f}","-c:v","libx264","-preset","veryfast","-b:v","2400k","-maxrate","2800k","-bufsize","5000k","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-movflags","+faststart",out],check=True)
 print("OK",out,round(total,1))
