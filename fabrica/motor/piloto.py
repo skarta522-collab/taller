@@ -55,6 +55,9 @@ IDIOMAS = {"gta6secrets": ["SUBSCRIBE FOR MORE", "GTA 6 SECRETS EVERY DAY", "SUB
            "gta6de": ["ABONNIEREN FÜR MEHR", "JEDEN TAG NEUE GTA 6 GEHEIMNISSE", "ABONNIEREN", "", "NEUE TRICKS JEDEN TAG"],
            "gta6ar": ["اشترك للمزيد", "أسرار GTA 6 كل يوم", "اشترك", "", "خدع جديدة كل يوم"]}
 for _p, _c in IDIOMAS.items(): PAGINAS[_p] = {"nombre": _p, "voz_cierre": "", "logo": "vacio.png", "cierre": _c}
+# 19-dic: Secretos Gamer (YouTube, en español): no va a Facebook; recibe la serie "Inglés con videojuegos" y todo lo demás
+PAGINAS["secretosgamer"] = {"nombre": "Secretos Gamer", "voz_cierre": "Suscríbete a Secretos Gamer para más.", "logo": "vacio.png",
+                            "cierre": ["SUSCRÍBETE A SECRETOS GAMER", "TRUCOS Y SECRETOS\\NDE TODOS LOS JUEGOS", "SUSCRÍBETE", "", "VIDEOS NUEVOS CADA DÍA"]}
 
 def poner_whatsapp():
     """Agrega al cierre el número del botón de WhatsApp de cada página (lo lee publicar.py desde Facebook)."""
@@ -69,7 +72,7 @@ def poner_whatsapp():
     except Exception as e:  # noqa: BLE001
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
-ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gta6secrets,gta6de,gta6ar").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
+ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gta6secrets,gta6de,gta6ar,secretosgamer").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
