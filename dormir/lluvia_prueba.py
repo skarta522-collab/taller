@@ -219,12 +219,16 @@ def main():
              "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", str(seg), "-movflags", "+faststart", os.path.join(OUT, f"video_{HORAS:g}h.mp4")])
         os.remove(os.path.join(OUT, "_largo.m4a"))
     cred = "\n".join(f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
+    # Regla de títulos (19-dic, pedido de Jhossep: "un nombre que la gente los encuentre"): primero la frase que la gente
+    # busca ("Lluvia Relajante para Dormir", "Sonido de Lluvia"), después el juego, y al final horas y "Sin Anuncios
+    # Durante el Video" (lo usan los más vistos en español). Árabe: "أصوات المطر للنوم" + horas + "الأرق". Máx. ~100 letras.
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
-        "TÍTULO:\nLluvia de noche en Vice City 🌧️ 3 horas para dormir | Ambiente relajante GTA 6\n\nDESCRIPCIÓN:\n"
-        "Cierra los ojos: llueve sobre Vice City y las luces de neón se reflejan en las calles mojadas. 3 horas de lluvia suave "
-        "para dormir, descansar o concentrarte, sin música ni cortes.\n\nImagen creada con IA, inspirada en GTA 6. "
+        "TÍTULO:\nLluvia Relajante para Dormir en Vice City 🌧️ GTA 6 | 3 Horas, Sin Anuncios Durante el Video\n\nDESCRIPCIÓN:\n"
+        "Sonido de lluvia relajante para dormir profundamente: llueve de noche sobre Vice City y las luces de neón se reflejan "
+        "en las calles mojadas. 3 horas de lluvia suave con truenos lejanos para dormir, descansar, estudiar o calmar el insomnio, "
+        "sin música y sin anuncios durante el video.\n\nImagen creada con IA, inspirada en GTA 6. "
         "No es material oficial de Rockstar Games.\n\nSonido de lluvia libre (dominio público):\n" + cred +
-        "\n\n#GTA6 #ViceCity #LluviaParaDormir #SonidosParaDormir\n")
+        "\n\n#LluviaParaDormir #SonidoDeLluvia #GTA6 #ViceCity #DormirProfundamente\n")
     print("Listo:", sorted(os.listdir(OUT)))
 
 if __name__ == "__main__": main()
