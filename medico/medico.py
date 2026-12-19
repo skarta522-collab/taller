@@ -1,0 +1,124 @@
+# Médico de la fábrica (19-dic-2026). Corre cada hora en el taller público (minutos gratis, sin gastar Claude).
+# Revisa que cada parte de la fábrica haya corrido y salido bien, arregla lo que ya sabe arreglar (recetario)
+# y avisa al celular lo que no puede arreglar, con el paso exacto. Nunca cambia código, llaves ni permisos, ni borra nada.
+# Sin datos sensibles: solo nombres de flujos, ids de corridas y el nombre de la receta.
+import datetime, json, os, re, time, urllib.error, urllib.request
+
+PRIV = "skarta522-collab/fabrica-reels"
+YO = os.environ.get("GITHUB_REPOSITORY", "skarta522-collab/taller")
+LLAVE = os.environ.get("LLAVE", "")          # token fino del taller hacia la privada (ya existe: FABRICA_LLAVE)
+PROPIO = os.environ.get("GH_TOKEN", "")      # token del propio taller
+BIT = os.environ.get("BITACORA", "bitacora.json")
+AHORA = time.time()
+
+def api(ruta, tok=LLAVE, datos=None, metodo=None, crudo=False):
+    req = urllib.request.Request("https://api.github.com/" + ruta, None if datos is None else json.dumps(datos).encode(),
+                                 {"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json"}, method=metodo)
+    try:
+        r = urllib.request.urlopen(req, timeout=60).read()
+        return r.decode(errors="replace") if crudo else (json.loads(r) if r else {})
+    except urllib.error.HTTPError as e:
+        return {"_error": e.code, "_msg": e.read().decode(errors="replace")[:200]}
+
+# Recetario: (nombre, patrón en el registro, qué hacer, texto para Jhossep si le toca a él)
+RECETAS = [
+    ("maquina_apagada", r"shutdown signal|exit code 143|lost communication|The operation was canceled", "relanzar", ""),
+    ("red_caida", r"Connection reset|timed out|Temporary failure in name resolution|502 Bad Gateway|503 Service", "relanzar", ""),
+    ("gemini_sin_cupo", r"RESOURCE_EXHAUSTED|429|quota", "nada", ""),
+    ("api_google_apagada", r"has not been used in project|is disabled", "avisar",
+     "Google dice que una API está apagada en un proyecto de Google Cloud. Abre el proyecto que dice el registro y toca Habilitar."),
+    ("llave_vencida", r"Bad credentials|Error validating access token|has expired|OAuthException|invalid_grant|401 Unauthorized", "avisar",
+     "Una llave de la fábrica venció o la cambiaron. Dile a Claude cuál flujo falló para cambiarla."),
+    ("sin_minutos", r"spending limit|recent account payments have failed|billing", "avisar",
+     "GitHub dejó sin minutos a la privada. La fábrica sigue en el taller gratis; dile a Claude para pasar lo que falte."),
+]
+VIGILAR = [(PRIV, "publicar-facebook.yml"), (PRIV, "tiktok-buffer.yml"), (PRIV, "clips-xbox.yml"), (PRIV, "medidor.yml"),
+           (YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml")]
+# Horarios (UTC) en que cada flujo tiene que haber corrido, y cómo relanzarlo si GitHub se lo saltó
+HORARIOS = {(PRIV, "publicar-facebook.yml"): ([(11, 30), (17, 30), (23, 30), (1, 0)], {"publicar_ya": "si"}),
+            (PRIV, "tiktok-buffer.yml"): ([(18, 0), (1, 30)], {"modo": "publicar"}),
+            (YO, "fabrica-tarde.yml"): ([(19, 7)], {})}
+
+def cargar():
+    try: return json.load(open(BIT))
+    except Exception: return {"hechos": {}, "nuevos": [], "avisos": {}}
+
+def avisar(B, clave, texto):
+    """Aviso al celular por el flujo 'Aviso del medico' de la privada (el tema de ntfy no vive en el repo público).
+    No repite el mismo aviso más de una vez cada 12 h."""
+    if AHORA - B["avisos"].get(clave, 0) < 12 * 3600: return
+    r = api(f"repos/{PRIV}/actions/workflows/medico-aviso.yml/dispatches", datos={"ref": "main", "inputs": {"texto": texto[:900]}}, metodo="POST")
+    print("AVISO:", texto, "" if not (isinstance(r, dict) and r.get("_error")) else f"(no pude mandarlo: {r})")
+    B["avisos"][clave] = AHORA
+
+def tok(repo): return LLAVE if repo == PRIV else PROPIO
+
+def revisar_fallas(B):
+    for repo, flujo in VIGILAR:
+        runs = api(f"repos/{repo}/actions/workflows/{flujo}/runs?per_page=5", tok(repo))
+        if isinstance(runs, dict) and runs.get("_error"):
+            avisar(B, "permiso_" + flujo, f"El médico no puede leer {flujo} ({runs['_error']}). Hay que darle permiso de Actions (leer y escribir) al token del taller hacia fabrica-reels.")
+            continue
+        for r in runs.get("workflow_runs", []):
+            if r.get("conclusion") != "failure" or str(r["id"]) in B["hechos"]: continue
+            creado = datetime.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+            if AHORA - creado > 6 * 3600: continue
+            reg = ""
+            for j in api(f"repos/{repo}/actions/runs/{r['id']}/jobs", tok(repo)).get("jobs", []):
+                if j.get("conclusion") == "failure":
+                    reg += str(api(f"repos/{repo}/actions/jobs/{j['id']}/logs", tok(repo), crudo=True))[-6000:]
+            receta = next((x for x in RECETAS if re.search(x[1], reg, re.I)), None)
+            nombre = receta[0] if receta else "desconocida"
+            B["hechos"][str(r["id"])] = {"flujo": flujo, "receta": nombre, "cuando": r["created_at"]}
+            if receta and receta[2] == "relanzar" and r.get("run_attempt", 1) < 3:
+                res = api(f"repos/{repo}/actions/runs/{r['id']}/rerun-failed-jobs", tok(repo), datos={}, metodo="POST")
+                print("RELANZADO", flujo, r["id"], nombre, res if isinstance(res, dict) and res.get("_error") else "")
+            elif receta and receta[2] == "avisar":
+                avisar(B, nombre + flujo, f"Falla en {flujo}: {receta[3]}")
+            elif receta: print("Conocida, sin acción:", flujo, nombre)
+            else:
+                B["nuevos"].append({"flujo": flujo, "run": r["id"], "cuando": r["created_at"]})
+                avisar(B, "nuevo" + str(r["id"]), f"Falla nueva en {flujo} que el médico no conoce todavía. Quedó anotada para que Claude la arregle con el próximo crédito.")
+
+def revisar_horarios(B):
+    hoy = datetime.datetime.now(datetime.timezone.utc)
+    for (repo, flujo), (horas, entradas) in HORARIOS.items():
+        for h, m in horas:
+            slot = hoy.replace(hour=h, minute=m, second=0, microsecond=0)
+            if slot > hoy: slot -= datetime.timedelta(days=1)
+            espera = (hoy - slot).total_seconds()
+            if not (75 * 60 < espera < 5 * 3600): continue          # dale 75 min a GitHub; después de 5 h ya no vale la pena
+            clave = f"{flujo}@{slot:%Y-%m-%dT%H:%M}"
+            if clave in B["hechos"]: continue
+            desde = (slot - datetime.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            n = api(f"repos/{repo}/actions/workflows/{flujo}/runs?created=%3E%3D{desde}&per_page=5", tok(repo))
+            if isinstance(n, dict) and n.get("_error"): continue
+            if n.get("total_count", 0) == 0:
+                r = api(f"repos/{repo}/actions/workflows/{flujo}/dispatches", tok(repo), {"ref": "main", "inputs": entradas} if entradas else {"ref": "main"}, "POST")
+                print("GitHub se saltó", clave, "→ lo lancé", r if isinstance(r, dict) and r.get("_error") else "")
+            B["hechos"][clave] = {"flujo": flujo, "receta": "horario_saltado" if n.get("total_count", 0) == 0 else "ok"}
+
+def revisar_reserva(B):
+    """Que siempre haya reels para los próximos horarios. Si la reserva baja, pide una tanda extra al taller."""
+    f = api(f"repos/{PRIV}/contents/aprobados.json?ref=videos", crudo=True, tok=LLAVE)
+    try:
+        import base64
+        E = json.loads(base64.b64decode(json.loads(f)["content"]))
+    except Exception: print("No pude leer la reserva"); return
+    futuros = [p for p in E.get("programados", []) if len(p) > 3 and p[3] > AHORA and "@" not in p[0]]
+    reserva = len(futuros) + len(E.get("aprobados", [])) + sum(1 for k, t in E.get("avisados", {}).items() if t and k not in E.get("publicados", {}))
+    print("Reserva (reels listos para próximos horarios):", reserva)
+    B["reserva"] = reserva
+    if reserva < 6 and AHORA - B.get("tanda_extra", 0) > 6 * 3600:
+        r = api(f"repos/{YO}/actions/workflows/fabrica-tarde.yml/dispatches", PROPIO, {"ref": "main"}, "POST")
+        print("Reserva baja: pedí una tanda extra al taller", r if isinstance(r, dict) and r.get("_error") else "")
+        B["tanda_extra"] = AHORA
+    if reserva == 0: avisar(B, "reserva0", "La fábrica se quedó sin reels listos para los próximos horarios. Ya pedí una tanda extra.")
+
+if __name__ == "__main__":
+    B = cargar()
+    for paso in (revisar_fallas, revisar_horarios, revisar_reserva):
+        try: paso(B)
+        except Exception as e: print("Paso", paso.__name__, "falló:", e)
+    B["hechos"] = dict(list(B["hechos"].items())[-400:]); B["nuevos"] = B["nuevos"][-100:]
+    json.dump(B, open(BIT, "w"), indent=1)

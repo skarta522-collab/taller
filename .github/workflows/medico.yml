@@ -1,0 +1,30 @@
+name: Medico de la fabrica (cada hora)
+# 19-dic-2026: revisa cada hora que la fábrica haya corrido y salido bien, arregla lo conocido (relanzar, horarios que
+# GitHub se saltó, reserva baja) y avisa lo que no puede. No cambia código, llaves ni permisos, ni borra nada.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write   # guardar su bitácora en la rama "medico"
+  actions: write    # relanzar y pedir tandas en el taller
+concurrency: medico
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traer la bitácora
+        run: |
+          git fetch -q --depth 1 origin medico && git show FETCH_HEAD:bitacora.json > bitacora.json || echo '{"hechos": {}, "nuevos": [], "avisos": {}}' > bitacora.json
+      - name: Revisar y arreglar
+        env:
+          LLAVE: ${{ secrets.FABRICA_LLAVE }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 medico/medico.py
+      - name: Guardar la bitácora
+        run: |
+          mkdir -p /tmp/b && cp bitacora.json /tmp/b/ && cd /tmp/b && git init -q && git checkout -q -b medico
+          git config user.name "medico" && git config user.email "medico@users.noreply.github.com"
+          git add bitacora.json && git commit -qm "Bitácora del médico" && git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" medico
