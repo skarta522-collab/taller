@@ -645,6 +645,7 @@ def guion_desde_tema(pagina="nivelpro"):
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
     temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
     exp = os.environ.get("FORZAR_EXPERIMENTO") or None  # para reels de prueba
+    if exp not in EXPERIMENTOS: exp = None  # "noticias" u otro valor que no es un gancho
     if not exp and CADA > 0 and _hechos_hoy[0] % CADA == CADA - 1:
         exp = elegir_experimento(datos); print("EXPERIMENTO:", exp)
     _hechos_hoy[0] += 1
@@ -867,7 +868,7 @@ def traducir_hechos(maximo=2):
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
-        if C.get("idioma") or C.get("tipo") != "truco" or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
+        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia") or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
         for lg, (nombre, pag, voces, cierre, serie) in IDIOMA_DE.items():
             clave = f"{lg}_{C['clave']}"
             if clave in ya or hechos >= maximo: continue
@@ -953,6 +954,15 @@ def main():
     poner_whatsapp()
     try: meta_cumplida()
     except Exception as e: print("Metas saltadas:", str(e)[:100])  # noqa: BLE001
+    # 19-dic (pedido de Jhossep): noticias del día de videojuegos, GTA 6, consolas, PC y compañías. 1 por tanda de las
+    # 7 am y 5:37 pm (hora Colombia) = 2 al día; solo noticias confirmadas en dos medios.
+    quiere_noticias = os.environ.get("NOTICIAS") == "si" or os.environ.get("FORZAR_EXPERIMENTO") == "noticias" or \
+        (os.environ.get("NOTICIAS") != "no" and time.gmtime().tm_hour in [int(x) for x in os.environ.get("NOTICIAS_HORAS", "12,22").split(",")])
+    if quiere_noticias and not (len(sys.argv) > 1 and sys.argv[1] == "despensa"):
+        try:
+            sys.path.insert(0, os.path.join(RAIZ, "motor")); import noticias, temas_auto
+            noticias.escribir(gemini, PAGINAS, temas_auto.video_de, int(os.environ.get("NOTICIAS_POR_CORRIDA", "1")))
+        except Exception as e: print("Noticias saltadas:", str(e)[:120])  # noqa: BLE001
     try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "3")))
     except Exception as e: print("Traducción saltada:", str(e)[:120])  # noqa: BLE001
     if len(sys.argv) > 1 and sys.argv[1] == "despensa":
