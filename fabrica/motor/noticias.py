@@ -67,10 +67,13 @@ NOTICIAS:
 
 def escribir(gemini, PAGINAS, video_de, maximo=2):
     """Devuelve las rutas de los guiones de noticias que dejó en la cola."""
-    grupos = elegir(leer(), maximo)
+    # Nintendo no publica sus juegos en Steam ni en la tienda de Xbox: sin video propio para el reel, se saltan por ahora
+    grupos = [g for g in elegir(leer(), maximo * 5)
+              if not re.search(r"nintendo|switch|zelda|mario|pok[eé]mon|kirby|metroid|smash bros", " ".join(i["titulo"] for i in g["items"]), re.I)]
     hechas = json.load(open(HECHAS)) if os.path.exists(HECHAS) else []
     salida = []
     for g in grupos:
+        if len(salida) >= maximo: break
         txt = "\n".join(f"- {i['fuente']}: {i['titulo']}. {i['resumen']}" for i in g["items"][:5])
         try: r = gemini(ESCRIBIR + txt)
         except Exception as e: print("Noticia sin guion:", str(e)[:80]); continue  # noqa: BLE001
