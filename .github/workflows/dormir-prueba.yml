@@ -1,0 +1,35 @@
+name: Video para dormir - prueba (lluvia en Vice City)
+# 19-dic-2026 (su "Si a todo"): arma las piezas del video de prueba para dormir: imagen propia con IA (Cloudflare,
+# gratis), bucle de 60 s con lluvia, sonido de lluvia libre (solo CC0/dominio público de Openverse), muestra de 1 minuto,
+# miniatura, título y créditos. NO publica nada ni escribe en otro repo: todo queda como artefacto de la corrida.
+on:
+  workflow_dispatch:
+    inputs:
+      horas:
+        description: "0 = solo muestra y piezas; 3 = también el video largo de 3 horas"
+        required: false
+        default: "0"
+permissions:
+  contents: read
+jobs:
+  armar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
+          pip install -q numpy pillow > /dev/null 2>&1
+      - name: Armar piezas
+        env:
+          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HORAS: ${{ inputs.horas }}
+          SALIDA: ${{ github.workspace }}/salida
+        run: python3 dormir/lluvia_prueba.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 fijada por seguridad
+        with:
+          name: dormir-lluvia-vice-city
+          path: salida/
+          retention-days: 14

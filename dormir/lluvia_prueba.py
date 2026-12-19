@@ -1,0 +1,192 @@
+"""Video de prueba para dormir (19-dic-2026, pedido aprobado por Jhossep: "Si a todo").
+Arma las piezas de "Lluvia de noche en Vice City - 3 horas para dormir":
+  1) imagen propia con IA (Cloudflare Workers AI, FLUX; gratis),
+  2) bucle de video de 60 s sin cortes (acercamiento muy lento + lluvia que cae, sin destellos),
+  3) sonido de lluvia libre de Openverse, SOLO dominio público (CC0/PDM), en bucle sin saltos,
+  4) muestra de 1 minuto, miniatura y créditos.
+No publica nada ni escribe en ningún otro repo: todo sale como artefacto de la corrida.
+Con HORAS > 0 arma también el video largo (repite el bucle sin volver a procesar la imagen)."""
+import base64, json, math, os, random, subprocess, sys, urllib.parse, urllib.request, uuid
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+OUT = os.path.abspath(os.environ.get("SALIDA", "salida")); os.makedirs(OUT, exist_ok=True)
+W, H, FPS, SEG = 1920, 1080, 30, 60
+HORAS = float(os.environ.get("HORAS", "0") or 0)
+random.seed(19122026); np.random.seed(19122026)
+
+PROMPT = os.environ.get("PROMPT") or (
+    "Cinematic wide view through a large rain-covered window of a luxury penthouse at night, overlooking a tropical "
+    "Miami-style coastal city with art deco hotels and palm trees, glowing pink, purple and teal neon signs reflected on "
+    "wet streets far below, ocean on the horizon, heavy calm rain, cozy dim interior edge, soft moody lighting, "
+    "highly detailed, 4k, peaceful atmosphere, no people, no text, no logos")
+
+def run(c): subprocess.run(c, check=True)
+
+def imagen(destino):
+    tok, cta = os.environ.get("CLOUDFLARE_AI_TOKEN", "").strip(), os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if not tok or not cta: sys.exit("Faltan CLOUDFLARE_AI_TOKEN o CLOUDFLARE_ACCOUNT_ID")
+    base = f"https://api.cloudflare.com/client/v4/accounts/{cta}/ai/run/"
+    intentos = [("@cf/black-forest-labs/flux-2-dev", "1920", "1088"), ("@cf/black-forest-labs/flux-2-dev", "1344", "768"),
+                ("@cf/black-forest-labs/flux-1-schnell", None, None)]
+    for modelo, w, h in intentos:
+        try:
+            if w:
+                b = uuid.uuid4().hex; campos = {"prompt": PROMPT, "width": w, "height": h, "steps": "28"}
+                cuerpo = "".join(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n" for k, v in campos.items()) + f"--{b}--\r\n"
+                req = urllib.request.Request(base + modelo, cuerpo.encode(), {"Authorization": "Bearer " + tok, "Content-Type": f"multipart/form-data; boundary={b}"})
+            else:
+                req = urllib.request.Request(base + modelo, json.dumps({"prompt": PROMPT, "steps": 8}).encode(), {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=180) as r: d, t = r.read(), r.headers.get("Content-Type", "")
+            if "json" in t: d = base64.b64decode((json.loads(d).get("result") or {}).get("image") or "")
+            if len(d) < 5000: print("Imagen muy pequeña con", modelo, w, h); continue
+            open(destino, "wb").write(d); print("Imagen hecha con", modelo, w, "x", h); return
+        except urllib.error.HTTPError as e:
+            print("Cloudflare error", modelo, w, h, e.code, e.read().decode(errors="ignore")[:160].replace(tok, "***").replace(cta, "***"))
+        except Exception as e:  # noqa: BLE001
+            print("Cloudflare falló", modelo, str(e)[:120].replace(tok, "***"))
+    sys.exit("No se pudo crear la imagen")
+
+def fondo(ruta):
+    im = Image.open(ruta).convert("RGB")
+    esc = max(W * 1.12 / im.width, H * 1.12 / im.height)  # margen para el acercamiento
+    im = im.resize((round(im.width * esc), round(im.height * esc)), Image.LANCZOS)
+    return im
+
+def bucle(img, destino):
+    """60 s que empalman: el acercamiento va y vuelve (seno) y cada gota da un número entero de vueltas."""
+    n = FPS * SEG
+    gotas = []
+    for _ in range(950):
+        largo = random.randint(18, 46); vueltas = random.choice([5, 6, 7, 8, 9])
+        gotas.append((random.uniform(-80, W + 80), random.uniform(0, H + largo), largo, vueltas * (H + largo) / n,
+                      random.randint(28, 85), random.choice([1, 1, 2])))
+    vin = Image.new("L", (W, H), 0); dv = ImageDraw.Draw(vin)
+    for i in range(40): dv.ellipse([-W * 0.25 + i * 8, -H * 0.3 + i * 5, W * 1.25 - i * 8, H * 1.3 - i * 5], fill=int(i * 6.4))
+    vin = vin.filter(ImageFilter.GaussianBlur(60))
+    oscuro = Image.new("RGB", (W, H), (5, 5, 12))
+    ff = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
+                           "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "film", "-pix_fmt", "yuv420p",
+                           "-g", str(FPS * 2), "-movflags", "+faststart", destino], stdin=subprocess.PIPE)
+    for f in range(n):
+        z = 1.0 + 0.035 * (1 - math.cos(2 * math.pi * f / n)) / 2  # 1.0 -> 1.035 -> 1.0
+        cw, ch = img.width / (1.12 * z) * 1.0, img.height / (1.12 * z)
+        dx = 6 * math.sin(2 * math.pi * f / n)
+        x0, y0 = (img.width - cw) / 2 + dx, (img.height - ch) / 2
+        cuadro = img.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
+        cuadro = Image.composite(cuadro, oscuro, vin)
+        capa = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(capa)
+        for (x, y, largo, v, a, g) in gotas:
+            yy = (y + v * f) % (H + largo) - largo; xx = x
+            d.line([(xx, yy), (xx - largo * 0.12, yy + largo)], fill=(200, 210, 235, a), width=g)
+        capa = capa.filter(ImageFilter.GaussianBlur(0.7))
+        cuadro = Image.alpha_composite(cuadro.convert("RGBA"), capa).convert("RGB")
+        ff.stdin.write(cuadro.tobytes())
+        if f % 300 == 0: print("cuadro", f, "de", n, flush=True)
+    ff.stdin.close(); ff.wait()
+    if ff.returncode: sys.exit("ffmpeg falló armando el bucle")
+
+def openverse(q, minimo, maximo):
+    url = "https://api.openverse.org/v1/audio/?" + urllib.parse.urlencode({"q": q, "license": "cc0,pdm", "page_size": 40})
+    r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fabrica-reels"}), timeout=60))
+    ok = [x for x in r.get("results", []) if minimo <= (x.get("duration") or 0) <= maximo and str(x.get("license", "")).lower() in ("cc0", "pdm")
+          and str(x.get("url", "")).lower().split("?")[0].endswith((".mp3", ".ogg", ".wav", ".flac"))
+          and not any(p in (x.get("title") or "").lower() for p in ("music", "song", "voice", "speech", "talk", "bird", "dog", "car horn"))]
+    ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
+
+def bajar_pista(x, nombre):
+    ext = os.path.splitext(x["url"].split("?")[0])[1].lower(); crudo = os.path.join(OUT, "_" + nombre + ext)
+    urllib.request.urlretrieve(x["url"], crudo)
+    wav = os.path.join(OUT, "_" + nombre + ".f32")
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-ac", "2", "-ar", "48000", "-af",
+         "highpass=f=40,lowpass=f=14000", "-f", "f32le", wav])
+    a = np.fromfile(wav, dtype=np.float32).reshape(-1, 2); os.remove(wav); os.remove(crudo)
+    return a
+
+def sin_saltos(a, xf=8):
+    """Bucle que empalma: el final se funde con el principio en xf segundos."""
+    n = int(48000 * xf)
+    if len(a) < 3 * n: raise ValueError("pista corta")
+    sal = a[:len(a) - n].copy(); t = np.linspace(0, 1, n)[:, None]
+    sal[:n] = a[:n] * np.sqrt(t) + a[len(a) - n:] * np.sqrt(1 - t)
+    return sal
+
+def guardar(a, ruta):
+    tmp = ruta + ".f32"; a.astype(np.float32).tofile(tmp)
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", tmp, "-c:a", "aac", "-b:a", "160k", ruta])
+    os.remove(tmp)
+
+def sonido():
+    creditos, pistas = [], []
+    for q, mn, mx in [("heavy rain", 90000, 1800000), ("rain on window", 90000, 1800000), ("rain", 60000, 1800000), ("thunder distant rain", 60000, 1800000)]:
+        try:
+            for x in openverse(q, mn, mx)[:6]:
+                if any(x["id"] == c["id"] for c in creditos): continue
+                try: a = sin_saltos(bajar_pista(x, f"p{len(pistas)}"))
+                except Exception as e: print("Pista descartada:", str(e)[:80]); continue  # noqa: BLE001
+                pistas.append(a); creditos.append({"id": x["id"], "titulo": x.get("title"), "autor": x.get("creator"), "licencia": x.get("license"),
+                                                    "fuente": x.get("foreign_landing_url") or x.get("url"), "segundos": round(len(a) / 48000)})
+                print("Pista:", x.get("title"), "-", x.get("creator"), x.get("license"), round(len(a) / 48000), "s")
+                break
+        except Exception as e: print("Openverse falló con", q, str(e)[:100])  # noqa: BLE001
+        if len(pistas) >= 2: break
+    if not pistas: sys.exit("Openverse no dio lluvia libre")
+    for i, a in enumerate(pistas): guardar(a, os.path.join(OUT, f"lluvia_{i + 1}.m4a"))
+    json.dump(creditos, open(os.path.join(OUT, "creditos.json"), "w"), ensure_ascii=False, indent=1)
+    return creditos
+
+def mezcla(segundos, destino_audio):
+    """Mezcla las pistas en bucle (largos distintos = casi no se repite) con volumen bajo y parejo para dormir."""
+    ent, filtros = [], []
+    pistas = sorted(p for p in os.listdir(OUT) if p.startswith("lluvia_") and p.endswith(".m4a"))
+    for i, p in enumerate(pistas):
+        ent += ["-stream_loop", "-1", "-i", os.path.join(OUT, p)]
+        filtros.append(f"[{i}:a]volume={1.0 if i == 0 else 0.55}[a{i}]")
+    mix = "".join(f"[a{i}]" for i in range(len(pistas))) + f"amix=inputs={len(pistas)}:normalize=0[m];" if len(pistas) > 1 else "[a0]anull[m];"
+    cad = ";".join(filtros) + ";" + mix + f"[m]loudnorm=I=-26:TP=-3:LRA=7,afade=t=in:d=4[s]"
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", *ent, "-filter_complex", cad, "-map", "[s]", "-t", str(segundos),
+         "-ar", "48000", "-c:a", "aac", "-b:a", "160k", destino_audio])
+
+def miniatura(ruta_img, destino):
+    im = Image.open(ruta_img).convert("RGB")
+    esc = max(1280 / im.width, 720 / im.height); im = im.resize((round(im.width * esc), round(im.height * esc)), Image.LANCZOS)
+    x0, y0 = (im.width - 1280) // 2, (im.height - 720) // 2; im = im.crop((x0, y0, x0 + 1280, y0 + 720))
+    som = Image.new("RGBA", im.size, (0, 0, 0, 0)); ds = ImageDraw.Draw(som)
+    for i in range(260): ds.line([(0, 720 - i), (1280, 720 - i)], fill=(0, 0, 0, int(190 * (1 - i / 260))))
+    im = Image.alpha_composite(im.convert("RGBA"), som)
+    try:
+        f1 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 88)
+        f2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
+    except OSError: f1 = f2 = ImageFont.load_default()
+    d = ImageDraw.Draw(im)
+    for txt, fnt, y, col in [("LLUVIA EN VICE CITY", f1, 520, (255, 255, 255)), ("3 HORAS PARA DORMIR", f2, 625, (120, 230, 255))]:
+        w = d.textlength(txt, font=fnt); x = (1280 - w) / 2
+        d.text((x + 4, y + 4), txt, font=fnt, fill=(0, 0, 0, 220)); d.text((x, y), txt, font=fnt, fill=col)
+    im.convert("RGB").save(destino, quality=92)
+
+def main():
+    img = os.path.join(OUT, "imagen.png"); imagen(img)
+    creditos = sonido()
+    miniatura(img, os.path.join(OUT, "miniatura.jpg"))
+    loop = os.path.join(OUT, "bucle_60s.mp4"); bucle(fondo(img), loop)
+    mezcla(60, os.path.join(OUT, "_muestra.m4a"))
+    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-i", os.path.join(OUT, "_muestra.m4a"), "-map", "0:v", "-map", "1:a",
+         "-vf", "fade=t=in:d=3", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "copy",
+         "-shortest", "-movflags", "+faststart", os.path.join(OUT, "muestra_1min.mp4")])
+    os.remove(os.path.join(OUT, "_muestra.m4a"))
+    if HORAS > 0:
+        seg = int(HORAS * 3600); vueltas = math.ceil(seg / SEG)
+        mezcla(seg, os.path.join(OUT, "_largo.m4a"))
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-stream_loop", str(vueltas), "-i", loop, "-i", os.path.join(OUT, "_largo.m4a"),
+             "-map", "0:v", "-map", "1:a", "-c", "copy", "-t", str(seg), "-movflags", "+faststart", os.path.join(OUT, f"video_{HORAS:g}h.mp4")])
+        os.remove(os.path.join(OUT, "_largo.m4a"))
+    cred = "\n".join(f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
+    open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
+        "TÍTULO:\nLluvia de noche en Vice City 🌧️ 3 horas para dormir | Ambiente relajante GTA 6\n\nDESCRIPCIÓN:\n"
+        "Cierra los ojos: llueve sobre Vice City y las luces de neón se reflejan en las calles mojadas. 3 horas de lluvia suave "
+        "para dormir, descansar o concentrarte, sin música ni cortes.\n\nImagen creada con IA, inspirada en GTA 6. "
+        "No es material oficial de Rockstar Games.\n\nSonido de lluvia libre (dominio público):\n" + cred +
+        "\n\n#GTA6 #ViceCity #LluviaParaDormir #SonidosParaDormir\n")
+    print("Listo:", sorted(os.listdir(OUT)))
+
+if __name__ == "__main__": main()
