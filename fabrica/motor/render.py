@@ -87,7 +87,7 @@ ws=[[script[k].upper(),T[k][0]+off,T[k][1]+off] for k in range(len(script))]
 groups=[];cur=[]
 for x in ws:
     cur.append(x)
-    if len(cur)>=3 or re.search(r"[.,?!:¿]$",x[0]) or len(" ".join(y[0] for y in cur))>16: groups.append(cur);cur=[]
+    if len(cur)>=3 or re.search(r"[.,?!:¿؟،]$",x[0]) or len(" ".join(y[0] for y in cur))>16: groups.append(cur);cur=[]
 if cur: groups.append(cur)
 for gi,g in enumerate(groups):
     nxt=groups[gi+1][0][1] if gi+1<len(groups) else main

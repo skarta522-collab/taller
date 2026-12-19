@@ -69,7 +69,7 @@ def poner_whatsapp():
     except Exception as e:  # noqa: BLE001
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
-ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gta6secrets,gta6de").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
+ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gta6secrets,gta6de,gta6ar").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
@@ -342,6 +342,36 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None):
                 if parte.get("inlineData", {}).get("data"):
                     os.makedirs(os.path.dirname(destino), exist_ok=True)
                     open(destino, "wb").write(base64.b64decode(parte["inlineData"]["data"])); print("Imagen recreada con", modelo); return True
+    return imagen_cloudflare(texto, destino)
+
+def imagen_cloudflare(texto, destino):
+    """19-dic: respaldo de imágenes con Cloudflare Workers AI (FLUX, plan gratis: unos 10.000 "neurons" al día; en el plan
+    gratis no se cobra: si se acaba el cupo, solo responde error). Usa CLOUDFLARE_AI_TOKEN y CLOUDFLARE_ACCOUNT_ID."""
+    import base64, uuid
+    tok, cuenta = os.environ.get("CLOUDFLARE_AI_TOKEN", "").strip(), os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if not tok or not cuenta: return False
+    base = f"https://api.cloudflare.com/client/v4/accounts/{cuenta}/ai/run/"
+    for modelo in [m for m in (os.environ.get("CLOUDFLARE_MODELO_IMAGEN", ""), "@cf/black-forest-labs/flux-2-dev", "@cf/black-forest-labs/flux-1-schnell") if m]:
+        try:
+            if "flux-2" in modelo:  # FLUX 2 en Workers AI recibe formulario (multipart)
+                b = uuid.uuid4().hex; campos = {"prompt": texto, "width": "768", "height": "768", "steps": "20"}
+                cuerpo = "".join(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n" for k, v in campos.items()) + f"--{b}--\r\n"
+                req = urllib.request.Request(base + modelo, cuerpo.encode(), {"Authorization": "Bearer " + tok, "Content-Type": f"multipart/form-data; boundary={b}"})
+            else:
+                req = urllib.request.Request(base + modelo, json.dumps({"prompt": texto, "steps": 8}).encode(), {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                datos, tipo = r.read(), r.headers.get("Content-Type", "")
+            if "json" in tipo:
+                j = json.loads(datos); img = (j.get("result") or {}).get("image")
+                if not img: print("Cloudflare sin imagen (", modelo, "):", str(j.get("errors"))[:120]); continue
+                datos = base64.b64decode(img)
+            if len(datos) < 5000: continue
+            os.makedirs(os.path.dirname(destino) or ".", exist_ok=True); open(destino, "wb").write(datos)
+            print("Imagen recreada con Cloudflare", modelo); return True
+        except urllib.error.HTTPError as e:
+            print("Cloudflare no creó la imagen (", modelo, "):", e.code, re.sub(r"\s+", " ", e.read().decode(errors="ignore"))[:140].replace(tok, "***"))
+        except Exception as e:  # noqa: BLE001
+            print("Cloudflare falló (", modelo, "):", str(e)[:100])
     return False
 
 def _web_llave(url, clave, cuerpo=None):
@@ -753,7 +783,8 @@ Palabras clave originales: PALABRAS
 Etiquetas originales: ETIQUETAS
 Texto original: TEXTO"""
 IDIOMA_DE = {"en": ("inglés", "gta6secrets", ["en_andrew", "en_brian", "en_ava"], "Subscribe for more GTA 6 secrets.", "GTA 6 SECRETS"),
-             "de": ("alemán", "gta6de", ["de_conrad", "de_florian", "de_seraphina"], "Abonniere für mehr GTA 6 Geheimnisse.", "GTA 6 GEHEIMNISSE")}
+             "de": ("alemán", "gta6de", ["de_conrad", "de_florian", "de_seraphina"], "Abonniere für mehr GTA 6 Geheimnisse.", "GTA 6 GEHEIMNISSE"),
+             "ar": ("árabe estándar", "gta6ar", ["ar_hamed", "ar_shakir", "ar_zariyah"], "اشترك لمزيد من أسرار GTA 6.", "أسرار GTA 6")}
 
 def traducir_hechos(maximo=2):
     """19-dic (pedido de Jhossep): cada truco de GTA 6 en español sale también en inglés y alemán, con el mismo video
@@ -788,7 +819,7 @@ def traducir_hechos(maximo=2):
                                                          voz=voces[hash(clave) % len(voces)], palabra_guarda=T["guarda"], palabra_revelacion=T["mira"],
                                                          palabra_cierre=cierre.split()[0], publicacion=T["publicacion"])
                 N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]
-                lim = lambda w: w.strip("¿?¡!.,:;…\"«»")
+                lim = lambda w: w.strip("¿?¡!.,:;…\"«»؟،؛")
                 toks = [lim(w) for w in texto.split()]
                 for e, p, t in zip(N["escenas"], T["palabras"], T["etiquetas"]):
                     n = e["palabra"][1] if isinstance(e["palabra"], list) else 1
@@ -857,7 +888,7 @@ def main():
     poner_whatsapp()
     try: meta_cumplida()
     except Exception as e: print("Metas saltadas:", str(e)[:100])  # noqa: BLE001
-    try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "2")))
+    try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "3")))
     except Exception as e: print("Traducción saltada:", str(e)[:120])  # noqa: BLE001
     if len(sys.argv) > 1 and sys.argv[1] == "despensa":
         return despensa(int(sys.argv[2]) if len(sys.argv) > 2 else 8)
