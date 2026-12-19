@@ -101,6 +101,8 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}  # llave de respaldo (si existe)
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}   # 19-dic: IA de respaldo gratis si Gemini no da
+          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
           REELS_POR_DIA: ${{ env.REELS_N || '1' }}
           FORZAR_EXPERIMENTO: ${{ inputs.experimento }}
           FORZAR_SONIDO: ${{ inputs.sonido }}

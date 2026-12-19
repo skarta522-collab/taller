@@ -100,7 +100,7 @@ def gemini(prompt):
     Si una falla, se queda sin cupo o no responde, sigue la otra. Una llave que Google rechaza se deja de usar en la corrida."""
     llaves = [(n, k) for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip()))
               if k and k not in _LLAVES_MALAS]
-    if not llaves: return None
+    if not llaves: return respaldo_ia(prompt)
     i = _TURNO[0] % len(llaves); _TURNO[0] += 1
     error = None
     for n, k in llaves[i:] + llaves[:i]:
@@ -112,7 +112,39 @@ def gemini(prompt):
             _LLAVES_MALAS.add(k); error = e; print("Llave", n, "de Gemini no sirve en el plan gratis, la dejo esta corrida:", str(e)[:160])
         except Exception as e:  # noqa: BLE001
             error = e; print("Llave", n, "de Gemini falló (", type(e).__name__, str(e)[:100], "): pruebo la otra si hay")
+    r = respaldo_ia(prompt)  # 19-dic: si Gemini y Gemma no dan, prueba Groq y GLM (gratis) antes de rendirse
+    if r is not None: return r
     if error: raise error
+    return None
+
+_RESPALDO_MALO = set()
+def respaldo_ia(prompt):
+    """19-dic: IA de respaldo gratis cuando Gemini (y Gemma) no responden: Groq (GROQ_API_KEY) y GLM de Z.ai (GLM_API_KEY).
+    Hablan el formato de OpenAI. Solo se usan si el dueño guardó la llave como secreto; si no, no pasa nada."""
+    def pedir(url, llave, modelo):
+        cuerpo = {"model": modelo, "temperature": 0.8, "messages": [{"role": "user", "content": prompt + "\n\nResponde SOLO con el JSON, sin texto antes ni después."}]}
+        req = urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + llave, "User-Agent": "fabrica-reels"})
+        t = json.load(urllib.request.urlopen(req, timeout=90))["choices"][0]["message"]["content"]
+        t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+        i = min([x for x in (t.find("{"), t.find("[")) if x >= 0] or [0]); j = max(t.rfind("}"), t.rfind("]"))
+        return json.loads(t[i:j + 1])
+    opciones = [("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions",
+                 [os.environ.get("GROQ_MODELO", "")] + ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]),
+                ("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions",
+                 [os.environ.get("GLM_MODELO", "")] + ["glm-4.7-flash", "glm-4.5-flash"])]
+    for nombre, url, modelos in opciones:
+        llave = os.environ.get(nombre, "").strip()
+        if not llave: continue
+        for m in [x for x in modelos if x]:
+            if (nombre, m) in _RESPALDO_MALO: continue
+            try:
+                r = pedir(url, llave, m); print("Respaldo de IA usado:", nombre.split("_")[0], m); return r
+            except urllib.error.HTTPError as e:
+                print("Respaldo", nombre.split("_")[0], m, "respondió", e.code)
+                if e.code in (400, 404): _RESPALDO_MALO.add((nombre, m))
+                if e.code in (401, 403): break
+            except Exception as e:  # noqa: BLE001
+                print("Respaldo", nombre.split("_")[0], m, "falló:", str(e)[:100])
     return None
 
 def _gemini(prompt, clave):
