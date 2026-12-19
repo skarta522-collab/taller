@@ -699,8 +699,8 @@ def uno(pagina="nivelpro"):
         otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and completar(x)]
         if not otros: return None
         f = otros[0]
-    try: poner_meta(f)
-    except Exception as e: print("Meta no puesta:", str(e)[:80])  # noqa: BLE001
+    try: poner_meta(f); serie_y_comentario(f)
+    except Exception as e: print("Meta o serie no puesta:", str(e)[:80])  # noqa: BLE001
     C = json.load(open(f))
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
         r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
@@ -811,6 +811,27 @@ def poner_meta(f):
     pub = (C.get("publicacion") or C["titulo"]).split("\n")
     C["publicacion"] = "\n".join(pub[:1] + [f"🎯 Meta: {META_LIKES} me gusta y subo un truco de dinero todavía mejor."] + pub[1:])
     json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
+
+def serie_y_comentario(f):
+    """19-dic (ideas para ganar suscriptores): los trucos de GTA 6 van numerados ("Truco #12"), para que la gente quiera
+    ver la serie completa, y toda publicación termina pidiendo un comentario (YouTube y Facebook muestran más lo comentado)."""
+    C = json.load(open(f)); cambio = False
+    pide = {"en": "Comment which trick you want next.", "de": "Schreib in die Kommentare, welchen Trick du als Nächstes willst.",
+            "ar": "اكتب في التعليقات أي خدعة تريد المرة القادمة."}.get(C.get("idioma"), "Comenta qué truco quieres ver en el próximo video.")
+    pub = C.get("publicacion") or C.get("titulo", "")
+    if pide not in pub:
+        partes = pub.rsplit("\n#", 1) if "\n#" in pub else [pub]
+        C["publicacion"] = partes[0].rstrip() + " " + pide + (("\n#" + partes[1]) if len(partes) > 1 else ""); cambio = True
+    if C.get("tipo") == "truco" and "vi" in str(C.get("juego", "")).lower().split()[-1:] and "#" not in C.get("titulo", "")[-5:] and not C.get("numero"):
+        hechos = [x for x in glob.glob(os.path.join(HECHOS, "*.json")) if not x.endswith(".fallo.json")]
+        n = 1
+        for x in hechos:
+            try:
+                H = json.load(open(x))
+                if H.get("tipo") == "truco" and "vi" in str(H.get("juego", "")).lower().split()[-1:] and H.get("idioma") == C.get("idioma"): n += 1
+            except Exception: pass  # noqa: BLE001
+        C["numero"] = n; C["titulo"] = f"{C['titulo']} #{n}"; cambio = True
+    if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
 
 def meta_cumplida():
     """Si el medidor anotó una meta cumplida que aún no se pagó, la siguiente tanda hace un truco de dinero grande de GTA 6."""
