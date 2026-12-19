@@ -1,0 +1,33 @@
+name: Probar IA de respaldo (sin publicar)
+# 19-dic-2026: prueba mínima de las llaves de respaldo (GLM de Z.ai y Groq). Solo dice si responden; nunca muestra la llave.
+on:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Probar
+        env:
+          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          def probar(nombre, url, modelos):
+              k = os.environ.get(nombre, "").strip()
+              if not k: print(nombre, ": NO está guardada en este repo"); return
+              for m in modelos:
+                  cuerpo = {"model": m, "messages": [{"role": "user", "content": 'Responde SOLO este JSON: {"ok": true}'}], "max_tokens": 400}
+                  try:
+                      r = json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + k, "User-Agent": "fabrica-reels"}), timeout=60))
+                      t = (r["choices"][0]["message"].get("content") or "")[:60].replace("\n", " ")
+                      print(nombre, m, ": FUNCIONA ->", t)
+                  except urllib.error.HTTPError as e:
+                      print(nombre, m, ": error", e.code, e.read().decode(errors="ignore")[:160].replace(k, "***"))
+                  except Exception as e:
+                      print(nombre, m, ": falló", type(e).__name__, str(e)[:100].replace(k, "***"))
+          probar("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions", ["glm-4.7-flash", "glm-4.5-flash", "glm-5.3-flash", "glm-4.6v-flash"])
+          probar("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"])
+          PY
