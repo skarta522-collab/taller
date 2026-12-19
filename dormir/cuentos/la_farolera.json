@@ -1,0 +1,17 @@
+{
+ "titulo": "Historia para Dormir 🌙 La Farolera de la Aldea de Bloques bajo la Nieve | Cuento Gamer Relajante",
+ "miniatura": ["HISTORIA PARA DORMIR", "LA ALDEA DE BLOQUES"],
+ "estilo": "cozy painterly video game art, world made of soft voxel blocks, gentle warm lantern light, snowy night, calm, highly detailed, cinematic, no text, no logos",
+ "escenas": [
+  {"imagen": "a quiet snowy village made of soft voxel blocks at dusk, small wooden houses with warm windows, snow falling slowly, distant pine trees",
+   "texto": "Busca una posición cómoda. Deja que tus hombros bajen despacio. Respira hondo... y suelta el aire. Esta noche vamos a un lugar tranquilo, un mundo hecho de bloques, donde la nieve cae sin prisa y nadie tiene que ir a ninguna parte. Allí, en lo alto de una colina, hay una aldea pequeña. Y en esa aldea vive Lía, la farolera."},
+  {"imagen": "a small cloaked lamplighter character carrying a long pole, lighting a lantern on a snowy voxel street at blue hour, footprints in the snow",
+   "texto": "Cada tarde, cuando el cielo se vuelve azul oscuro, Lía sale de su casa con su abrigo de lana y su vara larga. Camina despacio por la calle principal. Sus botas dejan huellas suaves en la nieve. Se detiene frente al primer farol, levanta la vara... y una llama pequeña se enciende. Luego camina al siguiente. Y al siguiente. No tiene prisa. Nunca tiene prisa."},
+  {"imagen": "interior of a cozy voxel library tower with a crackling stone fireplace, shelves of old books, a cat sleeping on a rug, snow visible through a round window",
+   "texto": "A mitad del camino está la vieja torre de los libros. Lía entra un momento para calentarse las manos. La chimenea crepita en voz baja. Un gato gris duerme enrollado sobre la alfombra, y apenas abre un ojo cuando ella se sienta a su lado. Afuera, por la ventana redonda, la nieve sigue cayendo. Todo está en calma. Todo está bien."},
+  {"imagen": "a frozen waterfall under a starry sky beside a snowy voxel village, glowing lanterns along a path, aurora softly in the sky",
+   "texto": "Cuando sale de la torre, ya es de noche. Las estrellas se asoman, una por una, encima de la cascada congelada. Los faroles que encendió forman un camino de luz que baja por la colina. Lía se queda quieta un rato, mirando. El aire frío huele a pino y a leña. Escucha el silencio... y el silencio también la escucha a ella."},
+  {"imagen": "a cozy voxel bedroom with a small bed under thick blankets, a lantern turned low, snow on the windowsill, peaceful night",
+   "texto": "Por fin enciende el último farol, el que está frente a su casa. Entra, cuelga el abrigo y baja la luz de la lámpara. Se mete bajo las mantas gruesas. Afuera, la aldea entera duerme. Y tú también puedes descansar ahora. Tu respiración es lenta. Tu cuerpo pesa. La nieve sigue cayendo, despacio... despacio... Buenas noches."}
+ ]
+}
