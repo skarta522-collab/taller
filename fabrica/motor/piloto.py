@@ -95,30 +95,63 @@ class LlaveMala(Exception):
 
 _LLAVES_MALAS, _TURNO, _MODELOS_POR = set(), [0], {}
 
+# 19-dic (pedido de Jhossep: "empieza usando las mejores y mientras se van acabando pasas a las otras"):
+# la fábrica prueba las IA de la MEJOR a la de menos calidad, y baja a la siguiente solo cuando una se acaba o falla.
+# Orden inicial por calidad para guiones en español (rankings públicos de dic-2026 y pruebas propias):
+#   1 Gemini Flash (el más nuevo)  2 OpenRouter gratis (GLM 5.3, Nemotron 3 Ultra; su "openrouter/free" elige solo el mejor libre)
+#   3 GLM 4.5 Flash de Z.ai  4 Gemini Flash-Lite  5 Gemma (la más grande)  6 SambaNova (si hay llave)
+# El medidor reordena solo con lo que funciona de verdad (medidor/ia_orden.json en la rama datos-medidor).
+CADENA_DEFECTO = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "sambanova"]
+_IA_ULTIMA, _CADENA = [""], []
+def cadena():
+    if _CADENA: return _CADENA
+    orden = [x.strip() for x in os.environ.get("IA_ORDEN", "").split(",") if x.strip()]
+    if not orden:
+        try:
+            subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, capture_output=True, timeout=60)
+            orden = json.loads(subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/ia_orden.json"], capture_output=True, text=True, check=True).stdout).get("orden", [])
+        except Exception: orden = []  # noqa: BLE001
+    _CADENA.extend([x for x in orden if x in CADENA_DEFECTO] + [x for x in CADENA_DEFECTO if x not in orden])
+    print("Orden de las IA:", " > ".join(_CADENA)); return _CADENA
+
+FILTROS = {"gemini_flash": lambda m: "gemma" not in m and "lite" not in m, "gemini_lite": lambda m: "lite" in m, "gemma": lambda m: "gemma" in m}
+RESPALDOS = {"openrouter": "OPENROUTER_API_KEY", "glm": "GLM_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "groq": "GROQ_API_KEY"}
+
 def gemini(prompt):
+    """Pide un guion (JSON) a la mejor IA disponible, siguiendo la cadena. Guarda en _IA_ULTIMA cuál respondió."""
+    error = None
+    for nivel in cadena():
+        try:
+            r = _gemini_llaves(prompt, FILTROS[nivel]) if nivel in FILTROS else respaldo_ia(prompt, RESPALDOS.get(nivel))
+        except Exception as e:  # noqa: BLE001
+            error = e; print("IA", nivel, "falló:", type(e).__name__, str(e)[:100]); continue
+        if r is not None:
+            if not _IA_ULTIMA[0].startswith(nivel): _IA_ULTIMA[0] = nivel
+            return r
+    if error: raise error
+    return None
+
+def _gemini_llaves(prompt, filtro=None):
     """17-dic: dos llaves gratis (GEMINI_API_KEY y GEMINI_API_KEY_2) se turnan una llamada cada una, así rinde el doble.
     Si una falla, se queda sin cupo o no responde, sigue la otra. Una llave que Google rechaza se deja de usar en la corrida."""
     llaves = [(n, k) for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip()))
               if k and k not in _LLAVES_MALAS]
-    if not llaves: return respaldo_ia(prompt)
+    if not llaves: return None
     i = _TURNO[0] % len(llaves); _TURNO[0] += 1
     error = None
     for n, k in llaves[i:] + llaves[:i]:
         try:
-            r = _gemini(prompt, k)
+            r = _gemini(prompt, k, filtro)
             if r is not None: return r
-            print("Llave", n, "de Gemini no dio respuesta; pruebo la otra si hay")
         except LlaveMala as e:
             _LLAVES_MALAS.add(k); error = e; print("Llave", n, "de Gemini no sirve en el plan gratis, la dejo esta corrida:", str(e)[:160])
         except Exception as e:  # noqa: BLE001
             error = e; print("Llave", n, "de Gemini falló (", type(e).__name__, str(e)[:100], "): pruebo la otra si hay")
-    r = respaldo_ia(prompt)  # 19-dic: si Gemini y Gemma no dan, prueba Groq y GLM (gratis) antes de rendirse
-    if r is not None: return r
     if error: raise error
     return None
 
 _RESPALDO_MALO = set()
-def respaldo_ia(prompt):
+def respaldo_ia(prompt, solo=None):
     """19-dic: IA de respaldo gratis cuando Gemini (y Gemma) no responden: Groq (GROQ_API_KEY) y GLM de Z.ai (GLM_API_KEY).
     Hablan el formato de OpenAI. Solo se usan si el dueño guardó la llave como secreto; si no, no pasa nada."""
     def pedir(url, llave, modelo):
@@ -135,16 +168,19 @@ def respaldo_ia(prompt):
                  [os.environ.get("GLM_MODELO", "")] + ["glm-4.5-flash", "glm-4.6v-flash", "glm-4.7-flash"]),
                 # GitHub Models se probó el 19-dic: ya no responde (solo devuelve "OK"); no se usa
                 ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions",  # EE. UU., modelos gratis (:free), sin tarjeta
-                 [os.environ.get("OPENROUTER_MODELO", "")] + ["openrouter/free", "z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free"]),
+                 [os.environ.get("OPENROUTER_MODELO", "")] + ["z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/free"]),
                 ("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions",  # EE. UU., nivel gratis, sin tarjeta
                  [os.environ.get("SAMBANOVA_MODELO", "")] + ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b", "DeepSeek-V3.1"])]
     for nombre, url, modelos in opciones:
+        if solo and nombre != solo: continue
         llave = os.environ.get(nombre, "").strip()
         if not llave: continue
         for m in [x for x in modelos if x]:
             if (nombre, m) in _RESPALDO_MALO: continue
             try:
-                r = pedir(url, llave, m); print("Respaldo de IA usado:", nombre.split("_")[0], m); return r
+                r = pedir(url, llave, m); print("Respaldo de IA usado:", nombre.split("_")[0], m)
+                _IA_ULTIMA[0] = {"OPENROUTER_API_KEY": "openrouter", "GLM_API_KEY": "glm", "SAMBANOVA_API_KEY": "sambanova"}.get(nombre, nombre) + ":" + m
+                return r
             except urllib.error.HTTPError as e:
                 print("Respaldo", nombre.split("_")[0], m, "respondió", e.code)
                 if e.code in (400, 404): _RESPALDO_MALO.add((nombre, m))
@@ -153,7 +189,7 @@ def respaldo_ia(prompt):
                 print("Respaldo", nombre.split("_")[0], m, "falló:", str(e)[:100])
     return None
 
-def _gemini(prompt, clave):
+def _gemini(prompt, clave, filtro=None):
     if not clave: return None
     _MODELOS = _MODELOS_POR.setdefault(clave, [])  # cada llave lleva su propia lista (el cupo es por llave)
     if not _MODELOS:  # el nombre del modelo cambia con el tiempo: se elige el Flash más nuevo disponible para ESTA llave
@@ -179,7 +215,9 @@ def _gemini(prompt, clave):
         except Exception as e:  # noqa: BLE001
             print("No pude listar Gemma:", str(e)[:100])
     error = None
-    for modelo in list(_MODELOS):  # si un modelo está saturado, esperar y reintentar, luego probar el siguiente
+    usar = [m for m in _MODELOS if not filtro or filtro(m)]
+    if not usar: return None
+    for modelo in usar:  # si un modelo está saturado, esperar y reintentar, luego probar el siguiente
         gemma = "gemma" in modelo  # Gemma no acepta el modo JSON: se le pide en el texto y se recorta la respuesta
         cuerpo = {"contents": [{"parts": [{"text": prompt + ("\n\nResponde SOLO con el JSON, sin texto antes ni después." if gemma else "")}]}],
                   "generationConfig": {"temperature": 0.8} if gemma else {"responseMimeType": "application/json", "temperature": 0.8}}
@@ -220,7 +258,8 @@ def _gemini(prompt, clave):
             except (OSError, http.client.HTTPException) as e:  # Gemini no contestó a tiempo o se cortó la conexión: reintentar
                 error = e; print("Gemini no contestó (", modelo, "):", str(e)[:120])
                 lentos += 1
-    raise error
+    if error: raise error
+    return None
 
 def lo_que_funciona():
     """Lo que el medidor aprendió de los reels publicados (rama datos-medidor). Vacío si aún no hay."""
@@ -632,6 +671,7 @@ def guion_desde_tema(pagina="nivelpro"):
             if exp == "musica_suspenso": C["musica"] = "suspenso"
         os.makedirs(COLA, exist_ok=True)
         f = os.path.join(COLA, "zz_" + t["clave"] + ".json")
+        C["ia"] = _IA_ULTIMA[0] or "guardado"  # 19-dic: qué IA lo escribió (el medidor compara cuál rinde más)
         json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
         return f
     return None
@@ -818,7 +858,7 @@ def traducir_hechos(maximo=2):
                 N = json.loads(json.dumps(C)); N.update(idioma=lg, pagina=pag, clave=clave, titulo=T["titulo"], serie=serie, texto=texto,
                                                          voz=voces[hash(clave) % len(voces)], palabra_guarda=T["guarda"], palabra_revelacion=T["mira"],
                                                          palabra_cierre=cierre.split()[0], publicacion=T["publicacion"])
-                N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]
+                N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]; N["ia_traduccion"] = _IA_ULTIMA[0]
                 lim = lambda w: w.strip("¿?¡!.,:;…\"«»؟،؛")
                 toks = [lim(w) for w in texto.split()]
                 for e, p, t in zip(N["escenas"], T["palabras"], T["etiquetas"]):
