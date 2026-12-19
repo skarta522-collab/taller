@@ -366,6 +366,23 @@ def pagina_de(k):
     f = os.path.join(V, k + "_pagina.txt")
     return open(f).read().strip() if os.path.exists(f) else "nivelpro"
 
+def variante(video, pag):
+    """19-dic (diagnóstico: el MISMO video subido a 5 páginas en 2 minutos tuvo ~200 vistas en Game pass colombia y 0 en
+    Kratox, Nexseller, Mi Tiendita y Game pass bogota: Facebook muestra la primera y frena las copias). Cada copia sale con
+    otro encuadre, color y ritmo, para que no sea un archivo idéntico. Si ffmpeg falla, sube el original."""
+    import hashlib, subprocess
+    n = int(hashlib.md5(pag.encode()).hexdigest(), 16) % 5
+    zoom, vel, sat = 0.90 + 0.02 * n, 1.02 + 0.01 * n, 1.04 + 0.03 * n
+    salida = video[:-4] + f"_{pag}.mp4"
+    try:
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", video, "-vf",
+                        f"crop=iw*{zoom:.2f}:ih*{zoom:.2f},scale=720:1280,eq=saturation={sat:.2f}:brightness=0.02,setpts=PTS/{vel:.2f}",
+                        "-af", f"atempo={vel:.2f}", "-c:v", "libx264", "-crf", "21", "-preset", "veryfast", "-c:a", "aac", "-b:a", "160k", salida],
+                       check=True, timeout=600)
+        print("Versión distinta para", pag, os.path.basename(salida)); return salida
+    except Exception as e:  # noqa: BLE001
+        print("No pude hacer la versión distinta:", str(e)[:100]); return video
+
 def subir(k, pid, tok, pagina=None, cuando=None):
     video = traer(V, k)  # si está en Releases, lo baja
     ft = os.path.join(V, k + "_publicacion.txt")
@@ -377,6 +394,8 @@ def subir(k, pid, tok, pagina=None, cuando=None):
         txt += "\n\n💬 Escríbenos por WhatsApp: https://wa.me/" + WA_LINK[pag]
     if pag == "kratox" and "workers.dev" not in txt:
         txt += "\n\n🎮 Ver página: https://kratoxgames.skarta522.workers.dev"
+    if pagina and pagina != pagina_de(k):  # 19-dic: una copia para otra página va como versión distinta
+        video = variante(video, pagina)
     r = post(f"{API}/{pid}/video_reels", {"upload_phase": "start", "access_token": tok})
     vid = r["video_id"]
     datos = open(video, "rb").read()
@@ -483,8 +502,9 @@ def publicar(E):
         E["aprobados"].remove(k); resumen.append(f"{NOMBRES.get(pag, pag)}: {fecha(t)}")
         for esp in ESPEJO.get(pag, []):  # la página de los dos: a la misma hora
             if esp in FB: programar(k, esp, t - 1, como=esp)
-        for esp in ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else []):
-            if esp in FB: programar(k, esp, t)  # la copia, un horario después de la original
+        for i, esp in enumerate(ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else [])):
+            # 19-dic: las copias salen días después (2, 4, 6, 8) y en versión distinta: el mismo video el mismo día lo frena Facebook
+            if esp in FB: programar(k, esp, t + 86400 * (2 + 2 * i), como=esp)
         avisar("Programado: " + k, f"El reel {k} ya quedó subido y sale en {NOMBRES.get(pag, pag)} el {fecha(t)} (y sus copias en las otras páginas después). Si tocas Rechazar en su aviso antes de esa hora, la fábrica lo quita.")
     if resumen: print("Agenda nueva:", resumen)
 
