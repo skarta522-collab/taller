@@ -91,6 +91,9 @@ for x in ws:
 if cur: groups.append(cur)
 for gi,g in enumerate(groups):
     nxt=groups[gi+1][0][1] if gi+1<len(groups) else main
+    if S.get("rtl"):  # 19-dic: árabe: los cambios de color palabra por palabra desordenan la frase (libass), así que va la frase entera sin marcas
+        txt=" ".join(y[0] for y in g); fs=80 if len(txt)<=14 else 68
+        ev(g[0][1],min(g[-1][2]+0.4,nxt),r"{\pos(360,915)\fs"+str(fs)+"}"+txt); continue
     for i,x in enumerate(g):
         a=x[1]; b=g[i+1][1] if i+1<len(g) else min(x[2]+0.4,nxt)
         txt=" ".join((r"{\c"+G+r"\fscx115\fscy115}"+y[0]+r"{\c"+W+r"\fscx100\fscy100}") if j==i else y[0] for j,y in enumerate(g))

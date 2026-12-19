@@ -159,11 +159,14 @@ def main():
         if os.path.exists(os.path.join(RAIZ, u)): shutil.copy(os.path.join(RAIZ, u), crudo)
         else:
             with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r: open(crudo, "wb").write(r.read())
-        open(f"etq{i}.txt", "w").write(etiqueta.upper() + ("  (ILUSTRACIÓN)" if recreada == "lugar" else ""))
-        fuente = next((f for f in (os.path.expanduser("~/.fonts/Montserrat-ExtraBold.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.exists(f)), "")
+        ilus = {"en": "ILLUSTRATION", "de": "ILLUSTRATION", "ar": "رسم توضيحي"}.get(C.get("idioma"), "ILUSTRACIÓN")
+        open(f"etq{i}.txt", "w").write(etiqueta.upper() + (f"  ({ilus})" if recreada == "lugar" else ""))
+        # 19-dic: Montserrat no tiene letras árabes; en árabe va DejaVu y las letras se unen bien (text_shaping, con harfbuzz)
+        fuentes = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",) if C.get("idioma") == "ar" else (os.path.expanduser("~/.fonts/Montserrat-ExtraBold.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+        fuente = next((f for f in fuentes if os.path.exists(f)), "")
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-vf",
              "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,"
-             f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize=30:fontcolor=0x39FF88:x=(w-tw)/2:y=455,"
+             f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize=30:fontcolor=0x39FF88:x=(w-tw)/2:y=455" + (":text_shaping=1," if C.get("idioma") == "ar" else ",") +
              "pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
         if marca:  # 18-dic: mapa de una guía: el punto queda en el centro; se marca grande para que se vea en el celular
             from PIL import Image, ImageDraw
@@ -206,7 +209,7 @@ def main():
         fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
         return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 820)]
     S = {"key": k, "vo": vo, "words": f"vo_{k}_words.json", "logo": LOGO, "logo_w": 520, "bed": C.get("sonido_juego", 0.2),
-         "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"), "portada": portada(C),
+         "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"), "portada": portada(C), "rtl": C.get("idioma") == "ar",
          "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRES.get(C.get("idioma"), CIERRE_DEFECTO)),
          "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
          "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])],

@@ -87,7 +87,7 @@ jobs:
           if [ -n "$GUION" ]; then
             # varios guiones separados por coma: sale un reel de cada uno en esta misma corrida
             i=0; for g in $(echo "$GUION" | tr ',' ' '); do
-              f=$(ls "reels/cola/$g.json" "reels/reserva/$g.json" 2>/dev/null | head -1)
+              f=$(ls "reels/cola/$g.json" "reels/reserva/$g.json" "reels/idiomas_pendientes/$g.json" 2>/dev/null | head -1)
               [ -n "$f" ] || { echo "No existe el guion $g"; continue; }
               i=$((i+1)); cp "$f" "reels/cola/00_prueba_$(printf %02d $i).json" && echo "Uso el guion guardado $g."
             done
