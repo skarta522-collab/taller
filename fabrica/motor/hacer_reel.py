@@ -98,6 +98,51 @@ async def voz(texto, nombre, salida, palabras):
                 s = ch["offset"] / 1e7; W.append([ch["text"], round(s, 2), round(s + ch["duration"] / 1e7, 2)])
     json.dump(W, open(palabras, "w"), ensure_ascii=False)
 
+def musica_libre():
+    """19-dic (aprobado por Jhossep): pista nueva de Openverse (sin llave), SOLO de dominio público (CC0 o PDM): se puede usar
+    en reels con anuncios sin dar crédito ni pagar. Si no hay o no baja, el reel sigue con la música de siempre."""
+    import random, urllib.parse
+    try:
+        q = random.choice(["epic cinematic", "action trailer", "suspense cinematic", "adventure orchestral", "electronic action"])
+        url = "https://api.openverse.org/v1/audio/?" + urllib.parse.urlencode({"q": q, "license": "cc0,pdm", "page_size": 20})
+        r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fabrica-reels"}), timeout=40))
+        ok = [x for x in r.get("results", []) if 60000 <= (x.get("duration") or 0) <= 400000 and str(x.get("license", "")).lower() in ("cc0", "pdm")
+              and str(x.get("url", "")).lower().split("?")[0].endswith((".mp3", ".ogg", ".wav", ".flac"))]
+        if not ok: print("Openverse sin pista libre para", q); return ""
+        x = random.choice(ok); destino = "libre" + os.path.splitext(x["url"].split("?")[0])[1].lower()
+        urllib.request.urlretrieve(x["url"], destino); run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", destino, "-ac", "2", "-ar", "44100", "libre.mp3"])
+        print("Música libre:", x.get("title"), "-", x.get("creator"), "(", x.get("license"), ")"); return "libre.mp3"
+    except Exception as e:  # noqa: BLE001
+        print("Openverse no dio música:", str(e)[:100]); return ""
+
+KOKORO_VOCES = {"es": ("em_alex", "ef_dora", "es"), "en": ("am_michael", "af_heart", "en-us")}  # Kokoro no tiene alemán ni árabe
+def voz_kokoro(texto, nombre, salida, palabras):
+    """19-dic (aprobado por Jhossep): voz de respaldo Kokoro (modelo libre Apache 2.0, uso comercial permitido) cuando la voz
+    de Microsoft no responde. Corre en la máquina, sin cuenta ni llave. Kokoro no da el tiempo de cada palabra: se reparte
+    la duración según el largo de cada palabra (los subtítulos quedan casi exactos)."""
+    lg = nombre.split("_")[0] if nombre[:3] in ("en_", "de_", "ar_") else "es"
+    if lg not in KOKORO_VOCES: raise RuntimeError("Kokoro no tiene voz en " + lg)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "kokoro-onnx", "soundfile"], check=True)
+    os.makedirs(os.path.expanduser("~/.kokoro"), exist_ok=True)
+    rel = json.load(urllib.request.urlopen("https://api.github.com/repos/thewh1teagle/kokoro-onnx/releases/tags/model-files-v1.0", timeout=60))
+    archivos = {}
+    for a in rel.get("assets", []):
+        if a["name"] in ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin"):
+            p = os.path.expanduser("~/.kokoro/" + a["name"]); archivos[a["name"]] = p
+            if not os.path.exists(p): urllib.request.urlretrieve(a["browser_download_url"], p)
+    from kokoro_onnx import Kokoro
+    import soundfile as sf
+    k = Kokoro(archivos["kokoro-v1.0.int8.onnx"], archivos["voices-v1.0.bin"])
+    hombre = not any(x in nombre for x in ("paloma", "dalia", "ava", "seraphina", "zariyah", "salome"))
+    v = KOKORO_VOCES[lg][0 if hombre else 1]
+    audio, sr = k.create(texto, voice=v, speed=1.05, lang=KOKORO_VOCES[lg][2])
+    sf.write("kokoro.wav", audio, sr); run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "kokoro.wav", "-b:a", "192k", salida])
+    total = len(audio) / sr; ws = texto.split(); peso = [len(w) + 2 + (4 if w[-1:] in ".,;:?!" else 0) for w in ws]
+    t, W = 0.15, []
+    for w, p in zip(ws, peso):
+        d = (total - 0.3) * p / sum(peso); W.append([w.strip("¿¡\"«»"), round(t, 2), round(t + d * 0.85, 2)]); t += d
+    json.dump(W, open(palabras, "w"), ensure_ascii=False); print("Voz de respaldo Kokoro:", v)
+
 def main():
     C = json.load(open(sys.argv[1]))
     # 19-dic (pedido de Jhossep): todos los reels cierran invitando a seguir/suscribirse, antes del cierre de siempre
@@ -120,7 +165,11 @@ def main():
         run(["python3", os.path.join(RAIZ, "calidad", "mejorar_clip.py"), src, "fuente_mejor.mp4"]); src = "fuente_mejor.mp4"
 
     # 2) voz gratis (edge-tts) + realce
-    asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
+    try:
+        asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
+        if os.path.getsize("vo_raw.mp3") < 2000: raise RuntimeError("la voz salió vacía")
+    except Exception as e:  # noqa: BLE001  19-dic: si la voz de Microsoft falla, Kokoro (gratis, en la máquina)
+        print("Voz de Microsoft falló:", str(e)[:100], "- uso Kokoro"); voz_kokoro(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json")
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
          "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
     W = json.load(open(f"vo_{k}_words.json"))
@@ -161,6 +210,9 @@ def main():
         hook = max(1.0, min(hook, rev - 2.0))
         print(f"Sin 'Guarda': la música cambia al final de la primera frase ({hook:.1f} s).")
     close = wt(C.get("palabra_cierre", "Juega")) - 0.3
+    if C.get("musica") == "libre":
+        pista = musica_libre()
+        if pista: MUSICAS["libre"] = [pista, 8.0, 0.5]
     if C.get("musica", "aventura") not in MUSICAS:  # música sin pulso medido: usar la de aventura en vez de caerse
         print("Música", C["musica"], "sin pulso medido: uso aventura."); C["musica"] = "aventura"
     B = MUSICAS[C.get("musica", "aventura")]; vol0 = C.get("volumen_musica", 0.16 if C.get("musica", "aventura") == "aventura" else 0.14)  # 17-dic: música más baja, que se oiga la voz

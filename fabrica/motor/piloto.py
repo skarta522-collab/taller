@@ -289,6 +289,7 @@ EXPERIMENTOS = {
     "dato_sorprendente": "Abre con un dato o número sorprendente que esté en las notas.",
     "reto_al_publico": "Abre retando al que mira (ej. \"Te reto a encontrar esto\") y cierra preguntando si lo logró.",
     "musica_suspenso": "",  # mismo guion; cambia la música
+    "musica_libre": "",  # 19-dic (aprobado por Jhossep): música nueva de Openverse, solo dominio público (CC0/PDM); el medidor dice si rinde
 }
 _hechos_hoy = [0]
 
@@ -669,6 +670,7 @@ def guion_desde_tema(pagina="nivelpro"):
         if exp:
             C["experimento"] = exp
             if exp == "musica_suspenso": C["musica"] = "suspenso"
+            if exp == "musica_libre": C["musica"] = "libre"
         os.makedirs(COLA, exist_ok=True)
         f = os.path.join(COLA, "zz_" + t["clave"] + ".json")
         C["ia"] = _IA_ULTIMA[0] or "guardado"  # 19-dic: qué IA lo escribió (el medidor compara cuál rinde más)
