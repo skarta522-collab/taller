@@ -62,9 +62,66 @@ def recoger_auto(E):
         if not existe(V, clave): print("No encuentro el video de", clave); continue
         E["aprobados"].append(clave); print("APROBADO SOLO (nadie lo rechazó en 2 h):", clave)
 
+def errocode_solos(E):
+    # 19-dic (pedido de Jhossep: "Quita eso de que me toque aprobar los reels, que todos se suban"): los reels de Errocode
+    # no esperan botón. Cada uno que esté en la rama y pase la revisión automática (revisar_reel.py) queda aprobado al momento;
+    # si no pasa, queda en "no_pasaron" y no se publica. El aviso de la rama videos nunca corría (ese flujo no vive en la rama).
+    import glob
+    from revisar_reel import revisar
+    hechos = set(E["aprobados"]) | set(E["publicados"]) | set(E.get("retirados", [])) | set(E.setdefault("no_pasaron", []))
+    for f in sorted(glob.glob(os.path.join(V, "errocode_*_publicacion.txt"))):
+        k = os.path.basename(f)[:-len("_publicacion.txt")]
+        if k in hechos or not existe(V, k): continue
+        if k + "_v2" in hechos or os.path.exists(os.path.join(V, k + "_v2_publicacion.txt")): continue  # ya hay versión nueva
+        try: video = traer(V, k)
+        except Exception as e: print("No pude bajar el video de", k, str(e)[:150]); continue
+        if not os.path.exists(video):
+            video = next((os.path.join(V, k + s) for s in ("_liviano.mp4", "_vista.mp4") if os.path.exists(os.path.join(V, k + s))), "")
+        if not video: print("No encuentro el video de", k); continue
+        malos, datos = revisar(video, "errocode", open(f).read())
+        if malos and malos[0].startswith("no pude revisarlo"): print(k, malos[0]); continue
+        if malos:
+            E["no_pasaron"].append(k); print("NO PASÓ la revisión, no se publica:", k, malos)
+            try: avisar(f"Reel de Errocode descartado: {k}", "No pasó la revisión automática: " + "; ".join(malos) + ". No tienes que hacer nada.")
+            except Exception: pass
+            continue
+        E["aprobados"].append(k); print("APROBADO SOLO (Errocode, pasó la revisión):", k, datos)
+
+def avisar_nuevos(E, maximo=6):
+    """19-dic: el aviso de 'Avisar lo que llega del taller' nunca corría (los flujos no viven en la rama videos), así que los
+    reels del taller se quedaban sin aviso y sin aprobar. Ahora la fábrica busca aquí los reels nuevos de la rama, les hace la
+    revisión y manda el aviso con Rechazar (avisar.py). Anota la hora en E["avisados"]; a las 2 h sin Rechazar quedan aprobados."""
+    import glob, subprocess, time
+    av = E.setdefault("avisados", {})
+    vistos = set(E["aprobados"]) | set(E["publicados"]) | set(E.get("retirados", [])) | set(E.setdefault("no_pasaron", [])) | set(av)
+    nuevos = []
+    for f in sorted(glob.glob(os.path.join(V, "*_publicacion.txt")), key=os.path.getmtime):
+        k = os.path.basename(f)[:-len("_publicacion.txt")]
+        if k in vistos or k.startswith(("prueba", "errocode_")): continue
+        if not any(os.path.exists(os.path.join(V, k + s)) for s in (".mp4", "_liviano.mp4", "_vista.mp4", "_release.txt")): continue
+        nuevos.append(k)
+    for k in nuevos[:maximo]:
+        r = subprocess.run(["python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "avisar.py"), V, k], capture_output=True, text=True)
+        print(r.stdout.strip()[-400:], r.stderr.strip()[-300:])
+        if "NO PASÓ" in r.stdout: E["no_pasaron"].append(k); print("NO PASÓ la revisión:", k)
+        elif "Aviso enviado" in r.stdout: av[k] = time.time(); print("AVISADO con Rechazar:", k)
+        else: print("No pude avisar", k, "(se intenta en la próxima vuelta)")
+    if len(nuevos) > maximo: print("Quedan", len(nuevos) - maximo, "reels nuevos por avisar en la próxima vuelta")
+
+def aprobar_avisados(E):
+    """Los avisados hace más de 2 h que nadie rechazó quedan aprobados (no depende de que ntfy guarde el mensaje)."""
+    import time
+    for k, t in list(E.get("avisados", {}).items()):
+        if not t or k in E["aprobados"] or k in E["publicados"] or k in E.get("retirados", []) or k in E.get("no_pasaron", []): continue
+        if time.time() - t < ESPERA: print(f"Esperando: {k} se puede rechazar {int((ESPERA - (time.time() - t)) // 60)} min más"); continue
+        E["aprobados"].append(k); print("APROBADO SOLO (nadie lo rechazó en 2 h):", k)
+
 def recoger(E):
+    errocode_solos(E)
     if not TEMA: return
     recoger_auto(E)
+    aprobar_avisados(E)
+    avisar_nuevos(E)
     url = f"https://ntfy.sh/{TEMA}-ok/json?poll=1&since=12h"
     for linea in urllib.request.urlopen(url, timeout=60).read().decode().splitlines():
         m = json.loads(linea)
