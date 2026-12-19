@@ -22,7 +22,10 @@ jobs:
               for m in modelos:
                   cuerpo = {"model": m, "messages": [{"role": "user", "content": 'Responde SOLO este JSON: {"ok": true}'}], "max_tokens": 400}
                   try:
-                      r = json.load(urllib.request.urlopen(urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + k, "User-Agent": "fabrica-reels"}), timeout=60))
+                      _resp = urllib.request.urlopen(urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + k, "User-Agent": "fabrica-reels"}), timeout=60)
+                      _raw = _resp.read().decode(errors="ignore")
+                      try: r = json.loads(_raw)
+                      except Exception: print(nombre, m, ": respuesta no JSON", _resp.status, _resp.headers.get("Content-Type"), _raw[:200].replace("\n", " ")); continue
                       t = (r["choices"][0]["message"].get("content") or "")[:60].replace("\n", " ")
                       print(nombre, m, ": FUNCIONA ->", t)
                   except urllib.error.HTTPError as e:
