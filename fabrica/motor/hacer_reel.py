@@ -206,7 +206,7 @@ def main():
         n = len(re.split(r"(?<=[.?!…])\s+", C["texto"].strip())[0].split())
         hook = (W[n][1] if n < len(W) else 3.0) - 0.2; sin_guarda = True
     rev = wt(C["palabra_revelacion"]) + C.get("ajuste_revelacion", 0)
-    if sin_guarda:
+    if sin_guarda or hook > rev - 2.0:  # 19-dic: si "Guarda" queda después de "Mira", la música se cortaba en negativo y el reel fallaba
         hook = max(1.0, min(hook, rev - 2.0))
         print(f"Sin 'Guarda': la música cambia al final de la primera frase ({hook:.1f} s).")
     close = wt(C.get("palabra_cierre", "Juega")) - 0.3
