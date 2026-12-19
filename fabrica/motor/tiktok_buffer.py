@@ -8,6 +8,9 @@
 # Marca "generado con IA" en TikTok por defecto (voz sintética; pedido de Jhossep 17-dic). TIKTOK_IA=no la quita.
 # Variables (opcionales): TIKTOK_DESTINOS="nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7"
 #   TIKTOK_POR_CORRIDA=1 (cuántos reels por canal en cada corrida)
+def t8(t):
+    import base64
+    return "=?UTF-8?B?" + base64.b64encode(str(t).encode()).decode() + "?="  # 19-dic: sin esto las tildes salían rotas en el celular
 import base64, json, os, sys, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guardar_video import traer
@@ -27,7 +30,7 @@ DEST = dict(p.split(":", 1) for p in os.environ.get("TIKTOK_DESTINOS", "nivelpro
 POR = int(os.environ.get("TIKTOK_POR_CORRIDA", "1") or 1)
 
 def avisar(t, x):
-    if TEMA: urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TEMA}", x.encode(), {"Title": t}), timeout=30)
+    if TEMA: urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TEMA}", x.encode(), {"Title": t8(t)}), timeout=30)
 
 def gql(q, var=None):
     req = urllib.request.Request(API, json.dumps({"query": q, "variables": var or {}}).encode(),

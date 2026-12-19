@@ -40,7 +40,8 @@ def revisar(video, pagina="nivelpro", texto=""):
         bajo = _num(["ffmpeg", "-nostats", "-i", video, "-af", "lowpass=f=200,volumedetect", "-f", "null", "-"], r"mean_volume: (-?[\d.]+) dB")
         datos["volumen"] = I
         # Mezcla nueva (17-dic): volumen de redes (-14) y la banda de la voz cerca de la música de fondo
-        if I is None or not -15.5 <= I <= -11: problemas.append(f"volumen {I} (debe estar cerca de -14: la mezcla vieja deja la voz baja)")
+        if I is None or I > -11: problemas.append(f"volumen {I} (debe estar cerca de -14)")
+        elif I < -15.5: datos["volumen_se_arregla"] = True  # 19-dic: se sube a -14 al publicar (guardar_video.normalizar)
         if voz is not None and bajo is not None and voz - bajo < -9: problemas.append(f"la voz queda {bajo - voz:.0f} dB por debajo de la música")
     if "video" in flujos and dur > 3:
         c = _subtitulos(video, dur, pagina); datos["cuadros_con_subtitulos"] = c

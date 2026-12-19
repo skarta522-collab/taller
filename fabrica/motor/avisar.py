@@ -3,6 +3,9 @@
 # llega un aviso con el motivo. Si pasa, llega con el botón Rechazar: si nadie lo toca en 2 horas, se publica solo en el
 # siguiente horario (lo hace publicar.py al recoger). AUTO_PUBLICAR=no vuelve al modo viejo (solo botón Aprobar).
 # Uso: python3 motor/avisar.py <carpeta con mp4 y txt> clave1 clave2 ...   (necesita NTFY_TEMA)
+def t8(t):
+    import base64
+    return "=?UTF-8?B?" + base64.b64encode(str(t).encode()).decode() + "?="  # 19-dic: sin esto las tildes salían rotas en el celular
 import json, os, subprocess, sys, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +15,7 @@ AUTO = os.environ.get("AUTO_PUBLICAR", "si") != "no"
 from revisar_reel import revisar
 
 def ntfy_simple(titulo, texto, tema=None):
-    urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{tema or TEMA}", texto.encode(), {"Title": titulo}), timeout=30)
+    urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{tema or TEMA}", texto.encode(), {"Title": t8(titulo)}), timeout=30)
 NOMBRES = {"nivelpro": "Nivel Pro y Colombia game pass Ultimate", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "errocode": "Errocode (Facebook e Instagram)", "gta6secrets": "YouTube GTA 6 Secrets (inglés)", "gta6de": "YouTube GTA 6 Geheimnisse (alemán)", "gta6ar": "YouTube GTA 6 en árabe", "secretosgamer": "YouTube Secretos Gamer"}
 
 def leer(f, defecto=""):

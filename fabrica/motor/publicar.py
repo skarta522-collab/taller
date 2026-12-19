@@ -5,6 +5,9 @@
 # Secretos: NTFY_TEMA, APROBAR_CLAVE (opcional) y FB_USER_TOKEN (un solo token que ve todas las páginas que manejas).
 #   Antes: FB_PAGE_ID + FB_PAGE_TOKEN (solo Nivel Pro); sigue sirviendo si no hay FB_USER_TOKEN.
 # Cada reel trae <clave>_pagina.txt (nivelpro, gamepassbogota o kratox) y sale en ESA página.
+def t8(t):
+    import base64
+    return "=?UTF-8?B?" + base64.b64encode(str(t).encode()).decode() + "?="  # 19-dic: sin esto las tildes salían rotas en el celular
 import json, os, sys, hmac, hashlib, urllib.error, urllib.request, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guardar_video import traer, existe
@@ -27,7 +30,7 @@ def estado():
 
 def avisar(titulo, texto):
     if not TEMA: return
-    req = urllib.request.Request(f"https://ntfy.sh/{TEMA}", texto.encode(), {"Title": titulo})
+    req = urllib.request.Request(f"https://ntfy.sh/{TEMA}", texto.encode(), {"Title": t8(titulo)})
     urllib.request.urlopen(req, timeout=30)
 
 ESPERA = int(os.environ.get("ESPERA_SEG", "7200"))  # 2 horas para tocar Rechazar

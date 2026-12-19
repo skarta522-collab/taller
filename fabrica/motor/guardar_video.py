@@ -45,7 +45,7 @@ def traer(V, k):
     """Ruta del video completo de <k>. Si no está en la carpeta, lo baja de Releases (según <k>_release.txt)."""
     mp4 = os.path.join(V, k + ".mp4")
     ft = os.path.join(V, k + "_release.txt")
-    if os.path.exists(mp4) or not os.path.exists(ft): return mp4
+    if os.path.exists(mp4) or not os.path.exists(ft): return normalizar(mp4)
     tag, nombre = open(ft).read().split()[:2]
     for a in lanzamiento(tag, crear=False).get("assets", []):
         if a["name"] != nombre: continue
@@ -62,6 +62,24 @@ def traer(V, k):
         os.replace(mp4 + ".parte", mp4); print("Bajé de Releases:", nombre)
         break
     else: print("No encontré", nombre, "en Releases", tag)
+    return normalizar(mp4)
+
+def normalizar(mp4):
+    """19-dic: reels viejos con la voz baja (volumen por debajo de -15,5). En vez de descartarlos, se sube el volumen
+    a -14 (el de las redes) al momento de publicar. No toca el archivo guardado; devuelve una copia arreglada."""
+    import json as _j, re as _r, subprocess as _s
+    if not os.path.exists(mp4): return mp4
+    try:
+        e = _s.run(["ffmpeg", "-nostdin", "-i", mp4, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
+                   capture_output=True, text=True, timeout=300).stderr
+        m = _j.loads(e[e.rfind("{"):e.rfind("}") + 1]); I = float(m["input_i"])
+        if I >= -15.5: return mp4
+        sal = mp4[:-4] + "_vol.mp4"
+        r = _s.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", mp4, "-c:v", "copy", "-af",
+                    f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}",
+                    "-c:a", "aac", "-b:a", "192k", sal], timeout=600)
+        if r.returncode == 0: print(f"Volumen arreglado: {I} -> -14 ({os.path.basename(mp4)})"); return sal
+    except Exception as x: print("No pude revisar el volumen:", str(x)[:120])
     return mp4
 
 def existe(V, k):
