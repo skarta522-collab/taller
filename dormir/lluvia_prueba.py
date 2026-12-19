@@ -6,7 +6,7 @@ Arma las piezas de "Lluvia de noche en Vice City - 3 horas para dormir":
   4) muestra de 1 minuto, miniatura y créditos.
 No publica nada ni escribe en ningún otro repo: todo sale como artefacto de la corrida.
 Con HORAS > 0 arma también el video largo (repite el bucle sin volver a procesar la imagen)."""
-import base64, json, math, os, random, subprocess, sys, urllib.parse, urllib.request, uuid
+import base64, json, math, os, random, re, subprocess, sys, urllib.parse, urllib.request, uuid
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -86,17 +86,42 @@ def bucle(img, destino):
     ff.stdin.close(); ff.wait()
     if ff.returncode: sys.exit("ffmpeg falló armando el bucle")
 
+def leer_json(url, intentos=4):
+    import time
+    for i in range(intentos):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fabrica-reels/1.0 (videos para dormir)"}), timeout=60))
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or i == intentos - 1: raise
+            print("Demasiadas consultas, espero", 20 * (i + 1), "s"); time.sleep(20 * (i + 1))
+
 def openverse(q, minimo, maximo):
     url = "https://api.openverse.org/v1/audio/?" + urllib.parse.urlencode({"q": q, "license": "cc0,pdm", "page_size": 40})
-    r = json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "fabrica-reels"}), timeout=60))
+    r = leer_json(url)
     ok = [x for x in r.get("results", []) if minimo <= (x.get("duration") or 0) <= maximo and str(x.get("license", "")).lower() in ("cc0", "pdm")
           and str(x.get("url", "")).lower().split("?")[0].endswith((".mp3", ".ogg", ".wav", ".flac"))
           and not any(p in (x.get("title") or "").lower() for p in ("music", "song", "voice", "speech", "talk", "bird", "dog", "car horn"))]
     ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
 
+def commons(q):
+    """Respaldo: Wikimedia Commons, solo audios marcados CC0 o dominio público."""
+    url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search",
+          "gsrsearch": q + " filetype:audio", "gsrnamespace": 6, "gsrlimit": 40, "prop": "imageinfo", "iiprop": "url|extmetadata|size"})
+    r = leer_json(url); ok = []
+    for pg in (r.get("query") or {}).get("pages", {}).values():
+        ii = (pg.get("imageinfo") or [{}])[0]; m = ii.get("extmetadata") or {}
+        lic = ((m.get("LicenseShortName") or {}).get("value") or "").lower(); dur = float(ii.get("duration") or 0)
+        if not ("cc0" in lic or "public domain" in lic or lic == "pd"): continue
+        if dur and dur < 60: continue
+        t = pg.get("title", "").replace("File:", "")
+        if any(p in t.lower() for p in ("music", "song", "voice", "speech", "bird", "dog")): continue
+        ok.append({"id": "commons:" + str(pg.get("pageid")), "title": t, "creator": re.sub("<[^>]+>", "", (m.get("Artist") or {}).get("value") or "")[:80],
+                   "license": "cc0" if "cc0" in lic else "pdm", "url": ii.get("url"), "foreign_landing_url": ii.get("descriptionurl"), "duration": dur * 1000})
+    ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
+
 def bajar_pista(x, nombre):
     ext = os.path.splitext(x["url"].split("?")[0])[1].lower(); crudo = os.path.join(OUT, "_" + nombre + ext)
-    urllib.request.urlretrieve(x["url"], crudo)
+    with urllib.request.urlopen(urllib.request.Request(x["url"], headers={"User-Agent": "fabrica-reels/1.0 (videos para dormir)"}), timeout=120) as r, open(crudo, "wb") as f:
+        f.write(r.read())
     wav = os.path.join(OUT, "_" + nombre + ".f32")
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-ac", "2", "-ar", "48000", "-af",
          "highpass=f=40,lowpass=f=14000", "-f", "f32le", wav])
@@ -130,7 +155,20 @@ def sonido():
                 break
         except Exception as e: print("Openverse falló con", q, str(e)[:100])  # noqa: BLE001
         if len(pistas) >= 2: break
-    if not pistas: sys.exit("Openverse no dio lluvia libre")
+    if len(pistas) < 2:
+        for q in ["heavy rain", "rain sound", "rain"]:
+            try:
+                for x in commons(q)[:8]:
+                    if any(x["id"] == c["id"] for c in creditos): continue
+                    try: a = sin_saltos(bajar_pista(x, f"p{len(pistas)}"))
+                    except Exception as e: print("Pista descartada:", str(e)[:80]); continue  # noqa: BLE001
+                    pistas.append(a); creditos.append({"id": x["id"], "titulo": x.get("title"), "autor": x.get("creator"), "licencia": x.get("license"),
+                                                        "fuente": x.get("foreign_landing_url"), "segundos": round(len(a) / 48000)})
+                    print("Pista (Commons):", x.get("title"), "-", x.get("creator"), x.get("license"), round(len(a) / 48000), "s")
+                    if len(pistas) >= 2: break
+            except Exception as e: print("Commons falló con", q, str(e)[:100])  # noqa: BLE001
+            if len(pistas) >= 2: break
+    if not pistas: sys.exit("No hubo lluvia libre en Openverse ni en Commons")
     for i, a in enumerate(pistas): guardar(a, os.path.join(OUT, f"lluvia_{i + 1}.m4a"))
     json.dump(creditos, open(os.path.join(OUT, "creditos.json"), "w"), ensure_ascii=False, indent=1)
     return creditos
