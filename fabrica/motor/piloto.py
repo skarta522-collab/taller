@@ -271,6 +271,27 @@ def lo_que_funciona():
     except Exception as e:  # noqa: BLE001
         print("Sin datos del medidor:", str(e)[:120]); return "", {}
 
+_TENDENCIAS = []
+def tendencias():
+    """19-dic (aprobado por Jhossep): qué juegos están subiendo HOY según IGDB (Twitch), gratis con TWITCH_CLIENT_ID y
+    TWITCH_CLIENT_SECRET. La fábrica pone primero los temas de esos juegos. Sin llaves, no cambia nada."""
+    if _TENDENCIAS: return _TENDENCIAS
+    cid, sec = os.environ.get("TWITCH_CLIENT_ID", "").strip(), os.environ.get("TWITCH_CLIENT_SECRET", "").strip()
+    if not cid or not sec: return []
+    try:
+        import urllib.parse
+        tok = json.load(urllib.request.urlopen(urllib.request.Request("https://id.twitch.tv/oauth2/token?" + urllib.parse.urlencode(
+            {"client_id": cid, "client_secret": sec, "grant_type": "client_credentials"}), b"", method="POST"), timeout=30))["access_token"]
+        cab = {"Client-ID": cid, "Authorization": "Bearer " + tok, "Content-Type": "text/plain"}
+        def igdb(ruta, q): return json.load(urllib.request.urlopen(urllib.request.Request("https://api.igdb.com/v4/" + ruta, q.encode(), cab), timeout=30))
+        pop = igdb("popularity_primitives", "fields game_id,value,popularity_type; where popularity_type = 2; sort value desc; limit 30;")
+        ids = ",".join(str(p["game_id"]) for p in pop)
+        nombres = {g["id"]: g["name"] for g in igdb("games", f"fields name; where id = ({ids}); limit 30;")} if ids else {}
+        _TENDENCIAS.extend(nombres[p["game_id"]] for p in pop if p["game_id"] in nombres)
+        print("Juegos en tendencia (IGDB):", ", ".join(_TENDENCIAS[:10]))
+    except Exception as e: print("IGDB no respondió:", str(e)[:100])  # noqa: BLE001
+    return _TENDENCIAS
+
 def palabras(t): return [w.strip("¿?¡!.,:;…\"") for w in t.split()]
 
 # Regla del dueño: si algo no funciona o funciona poco, intentar cosas nuevas siempre.
@@ -601,7 +622,9 @@ def guion_desde_tema(pagina="nivelpro"):
     temas = json.load(open(TEMAS))
     aprendido, datos = lo_que_funciona()
     ganan = [j.lower() for j in datos.get("juegos", [])]
-    temas.sort(key=lambda t: 0 if any(j in t.get("juego", "").lower() for j in ganan) else 1)  # primero los juegos que mejor funcionan
+    tend = [j.lower() for j in tendencias()]
+    temas.sort(key=lambda t: (0 if any(j in t.get("juego", "").lower() for j in ganan) else 1,  # primero los juegos que mejor funcionan
+                              0 if t.get("juego") and any(j and (j in t["juego"].lower() or t["juego"].lower() in j) for j in tend) else 1))  # luego los que suben hoy
     contexto = ("\n\nLO QUE MEJOR HA FUNCIONADO EN NUESTROS REELS (datos medidos; úsalo para elegir el gancho, el largo y el estilo, "
                 "pero no copies frases y no inventes datos):\n" + aprendido) if aprendido and "pocos reels" not in aprendido else ""
     hechos = {os.path.basename(f).split(".")[0] for f in glob.glob(os.path.join(HECHOS, "*.json"))}
