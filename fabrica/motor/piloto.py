@@ -69,7 +69,7 @@ def poner_whatsapp():
     except Exception as e:  # noqa: BLE001
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
-ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
+ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gta6secrets,gta6de").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
@@ -700,8 +700,69 @@ def despensa(n):
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
         o.write("guiones=" + str(len(escritos)) + "\n")
 
+TRADUCIR = """Traduce este guion de un reel de trucos de GTA 6 del español al IDIOMA, natural, como lo diría un creador nativo de Shorts de videojuegos.
+Devuelve JSON con: "titulo" (máx 45 letras), "texto" (la narración completa traducida), "palabras" (lista: para cada palabra clave original, la
+palabra EXACTA del texto traducido que la reemplaza, una sola palabra tal como aparece en "texto", en el mismo orden), "etiquetas" (lista con cada
+etiqueta traducida en MAYÚSCULAS, mismo orden), "guarda" (la palabra con que empieza la frase de guardar el video), "mira" (la palabra con que
+empieza la frase que muestra el mapa o los códigos), "publicacion" (texto para la publicación de YouTube Shorts con 1 pregunta y hashtags, incluye #Shorts).
+Reglas: cambia la frase final de WhatsApp por "CIERRE". Los números de códigos dilos en palabras. No inventes datos nuevos.
+Palabras clave originales: PALABRAS
+Etiquetas originales: ETIQUETAS
+Texto original: TEXTO"""
+IDIOMA_DE = {"en": ("inglés", "gta6secrets", ["en_andrew", "en_brian", "en_ava"], "Subscribe for more GTA 6 secrets.", "GTA 6 SECRETS"),
+             "de": ("alemán", "gta6de", ["de_conrad", "de_florian", "de_seraphina"], "Abonniere für mehr GTA 6 Geheimnisse.", "GTA 6 GEHEIMNISSE")}
+
+def traducir_hechos(maximo=2):
+    """19-dic (pedido de Jhossep): cada truco de GTA 6 en español sale también en inglés y alemán, con el mismo video
+    (escenas, mapas e imágenes) y solo otra voz y otros subtítulos. Traduce con Gemini o, si no hay cupo, con Gemma."""
+    hechos = 0
+    ya = set()
+    for d in (COLA, HECHOS, os.path.join(RAIZ, "reels/idiomas_pendientes")):
+        for x in glob.glob(os.path.join(d, "*.json")):
+            ya.add(os.path.basename(x).split(".")[0])
+            try:
+                o = json.load(open(x)).get("origen")
+                if o: ya.add(os.path.basename(x)[:2] + "_" + o)
+            except Exception: pass  # noqa: BLE001
+    for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:40]:
+        if hechos >= maximo: break
+        try: C = json.load(open(f))
+        except Exception: continue
+        if C.get("idioma") or C.get("tipo") != "truco" or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
+        for lg, (nombre, pag, voces, cierre, serie) in IDIOMA_DE.items():
+            clave = f"{lg}_{C['clave']}"
+            if clave in ya or hechos >= maximo: continue
+            pal = [e["palabra"] if isinstance(e["palabra"], str) else e["palabra"][0] for e in C.get("escenas", [])]
+            try:
+                T = gemini(TRADUCIR.replace("IDIOMA", nombre).replace("PALABRAS", json.dumps(pal, ensure_ascii=False))
+                           .replace("ETIQUETAS", json.dumps([e["etiqueta"] for e in C.get("escenas", [])], ensure_ascii=False)).replace("TEXTO", C["texto"]))
+            except Exception as e:  # noqa: BLE001
+                print("No pude traducir", clave, str(e)[:100]); return hechos
+            try:
+                texto = T["texto"].replace("CIERRE", cierre).strip()
+                if cierre not in texto: texto += " " + cierre
+                N = json.loads(json.dumps(C)); N.update(idioma=lg, pagina=pag, clave=clave, titulo=T["titulo"], serie=serie, texto=texto,
+                                                         voz=voces[hash(clave) % len(voces)], palabra_guarda=T["guarda"], palabra_revelacion=T["mira"],
+                                                         palabra_cierre=cierre.split()[0], publicacion=T["publicacion"])
+                N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]
+                lim = lambda w: w.strip("¿?¡!.,:;…\"«»")
+                toks = [lim(w) for w in texto.split()]
+                for e, p, t in zip(N["escenas"], T["palabras"], T["etiquetas"]):
+                    n = e["palabra"][1] if isinstance(e["palabra"], list) else 1
+                    if toks.count(lim(p)) < n: n = toks.count(lim(p))
+                    e["palabra"] = [lim(p), n] if n > 1 else lim(p); e["etiqueta"] = str(t).upper()[:40]
+                faltan = [w for w in [N["palabra_guarda"], N["palabra_revelacion"], N["palabra_cierre"]] + [lim(p) for p in T["palabras"]] if lim(w) not in toks]
+                if faltan or len(T["palabras"]) != len(N["escenas"]): print("Traducción descartada", clave, "- no encuentro:", faltan); continue
+                json.dump(N, open(os.path.join(COLA, clave + ".json"), "w"), ensure_ascii=False, indent=1)
+                hechos += 1; print("GUION traducido:", clave)
+            except Exception as e:  # noqa: BLE001
+                print("Traducción con formato raro", clave, str(e)[:100])
+    return hechos
+
 def main():
     poner_whatsapp()
+    try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "2")))
+    except Exception as e: print("Traducción saltada:", str(e)[:120])  # noqa: BLE001
     if len(sys.argv) > 1 and sys.argv[1] == "despensa":
         return despensa(int(sys.argv[2]) if len(sys.argv) > 2 else 8)
     n = int(os.environ.get("REELS_POR_DIA", "5"))
