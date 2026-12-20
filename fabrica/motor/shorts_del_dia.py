@@ -28,7 +28,8 @@ def titulo_limpio(C, pub, idioma):
     return base + " #Shorts"
 
 
-def elegir(V):
+def elegir(V, reservar=2):
+    """reservar = cuántos de los más nuevos se dejan por canal para Buffer (1 al día), así Buffer nunca se queda sin Shorts."""
     E = json.load(open(os.path.join(V, "aprobados.json"))); R = json.load(open(os.path.join(V, "tiktok.json")))
     pag = lambda k: open(os.path.join(V, k + "_pagina.txt")).read().strip() if os.path.exists(os.path.join(V, k + "_pagina.txt")) else "nivelpro"
     gta6 = lambda k: k.startswith(("gta6_", "truco_grand_theft_auto_vi", "xbox_gta6"))
@@ -38,12 +39,11 @@ def elegir(V):
     usados = {k.split("#")[0] for k in R if "#yt" in k}
     out = []
     for nombre, clave, horas in CANALES:
-        n = 0
-        for k in reversed(list(E.get("publicados", {}))):
-            if n >= len(horas): break
-            if "@" in k or k.startswith("prueba") or k in usados or (k + "#" + clave) in R or not filtros[clave](k): continue
-            if not (os.path.exists(os.path.join(V, k + "_release.txt")) or os.path.exists(os.path.join(V, k + ".mp4"))): continue
-            out.append({"canal": nombre, "ruta": clave, "hora": horas[n], "clave": k}); usados.add(k); n += 1
+        libres = [k for k in reversed(list(E.get("publicados", {})))
+                  if "@" not in k and not k.startswith("prueba") and k not in usados and (k + "#" + clave) not in R and filtros[clave](k)
+                  and (os.path.exists(os.path.join(V, k + "_release.txt")) or os.path.exists(os.path.join(V, k + ".mp4")))]
+        for n, k in enumerate(libres[reservar:reservar + len(horas)]):
+            out.append({"canal": nombre, "ruta": clave, "hora": horas[n], "clave": k}); usados.add(k)
     return out
 
 
