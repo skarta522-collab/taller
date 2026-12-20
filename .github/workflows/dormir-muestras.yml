@@ -1,0 +1,86 @@
+name: Videos para dormir - guardar muestras
+# 20-dic-2026 (su sí: "Sí, dale permiso"): copia SOLO la muestra de 1 minuto, la miniatura, el título y los créditos
+# de cada video para dormir a la rama "dormir-muestras" de este repo, para revisarlas desde github.com sin depender
+# de los servidores de artefactos que cambian de nombre. No usa llaves ni ejecuta nada del artefacto: solo copia
+# archivos con nombres fijos y tamaño limitado. La rama guarda una sola versión (las 14 últimas carpetas).
+on:
+  workflow_run:
+    workflows:
+      - "Videos para dormir - cola diaria"
+      - "Video para dormir - prueba (lluvia en Vice City)"
+      - "Video para dormir - historia narrada (molde)"
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      corrida:
+        description: "Id de la corrida cuyos artefactos se guardan"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: dormir-muestras
+  cancel-in-progress: false
+jobs:
+  guardar:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       contains(fromJSON('["schedule","workflow_dispatch"]'), github.event.workflow_run.event))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      CORRIDA: ${{ inputs.corrida || github.event.workflow_run.id }}
+    steps:
+      - name: Bajar artefactos de la corrida
+        run: |
+          set -euo pipefail
+          case "$CORRIDA" in ''|*[!0-9]*) echo "Corrida no válida"; exit 1;; esac
+          mkdir -p art nuevo
+          gh api "repos/$REPO/actions/runs/$CORRIDA/artifacts?per_page=50" \
+            --jq '.artifacts[] | select(.expired == false) | [.id, .name, .size_in_bytes] | @tsv' > lista.tsv
+          cat lista.tsv
+          while IFS=$'\t' read -r aid nombre tam; do
+            case "$nombre" in dormir-*) ;; *) continue;; esac
+            case "$nombre" in *-completo) echo "Salto $nombre (video completo)"; continue;; esac
+            if [ "$tam" -gt 1500000000 ]; then echo "Salto $nombre (muy grande)"; continue; fi
+            carpeta="${nombre#dormir-}"
+            case "$carpeta" in *[!a-z0-9_-]*|'') echo "Nombre raro, salto"; continue;; esac
+            gh api "repos/$REPO/actions/artifacts/$aid/zip" > "art/$aid.zip"
+            mkdir -p "art/$aid" "nuevo/$carpeta"
+            unzip -q -o "art/$aid.zip" -d "art/$aid"
+            for f in muestra_1min.mp4 cuento.mp4 miniatura.jpg miniatura_aleman.jpg miniatura_arabe.jpg \
+                     titulo_y_descripcion.txt titulo_y_descripcion_aleman.txt titulo_y_descripcion_arabe.txt \
+                     creditos.json subtitulos.srt; do
+              p="art/$aid/$f"
+              if [ -f "$p" ] && [ ! -L "$p" ] && [ "$(stat -c %s "$p")" -lt 90000000 ]; then cp "$p" "nuevo/$carpeta/"; fi
+            done
+            date -u +"Guardado %Y-%m-%d %H:%M UTC desde la corrida $CORRIDA" > "nuevo/$carpeta/LEEME.txt"
+            ls -la "nuevo/$carpeta"
+          done < lista.tsv
+      - name: Guardar en la rama dormir-muestras
+        run: |
+          set -euo pipefail
+          if [ -z "$(ls -A nuevo)" ]; then echo "Nada que guardar"; exit 0; fi
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          mkdir rama && cd rama && git init -q -b dormir-muestras
+          git remote add origin "https://github.com/$REPO.git"
+          if git -c http.extraheader="$auth" fetch -q --depth 1 origin dormir-muestras; then git checkout -q FETCH_HEAD -- . ; fi
+          cp -r ../nuevo/. .
+          # Solo las 14 carpetas más recientes
+          for d in */; do
+            [ -d "$d" ] || continue
+            f="$(cut -c10-25 "$d/LEEME.txt" 2>/dev/null | tr -cd '0-9')"; echo "${f:-0} ${d%/}"
+          done | sort -rn | tail -n +15 | cut -d' ' -f2 | while read -r d; do
+            case "$d" in ''|.|..|*/*|.*) continue;; esac; git rm -rq --ignore-unmatch -- "$d"; rm -rf -- "$d"
+          done
+          printf 'Muestras de 1 minuto y miniaturas de los videos para dormir (para revisar antes de subir).\nNada se publica desde aquí.\n' > README.md
+          git add -A
+          git -c user.name="taller" -c user.email="taller@users.noreply.github.com" commit -q -m "Muestras de videos para dormir (corrida $CORRIDA)"
+          git -c http.extraheader="$auth" push -q -f origin HEAD:dormir-muestras
+          git ls-files
