@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Shorts de hoy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f4efe9);--mut:light-dark(#5b5b5b,#b9b0a8);--acc:#ff4a1c;--card:light-dark(#f6f3f0,#1d1714);--ok:light-dark(#0b7a3b,#5fd38d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--acc);color:#fff;padding:22px 16px 18px}
+header h1{font:800 40px/1.05 "Sofia Sans Condensed",sans-serif;margin:0}
+header p{margin:6px 0 0;font-size:15px}
+main{max-width:640px;margin:0 auto;padding:12px 14px 60px}
+h2{font:800 28px/1.1 "Sofia Sans Condensed",sans-serif;margin:26px 0 4px}
+.cambia{color:var(--mut);margin:0 0 10px;font-size:15px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin:12px 0}
+.card.hecho{opacity:.55}
+.hora{font:800 34px/1 "Sofia Sans Condensed",sans-serif;color:var(--acc)}
+.tit{font-weight:600;margin:6px 0 10px}
+video{width:100%;max-height:52vh;border-radius:12px;background:#000;display:block}
+.bot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+button,a.b{font:600 16px "Instrument Sans",sans-serif;min-height:52px;border-radius:12px;border:0;padding:8px 10px;cursor:pointer;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.p{background:var(--acc);color:#fff;grid-column:1/-1;font-size:18px}
+.s{background:light-dark(#e7e1db,#2c241f);color:var(--ink)}
+.h{background:transparent;color:var(--ok);border:2px solid var(--ok);grid-column:1/-1}
+button:focus-visible,a.b:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.nota{font-size:14px;color:var(--mut);margin:8px 0 0}
+.estado{font-size:14px;min-height:20px;margin-top:6px;color:var(--ok)}
+ol{padding-left:20px;margin:8px 0}
+</style>
+</head>
+<body>
+<header><h1>Shorts de hoy</h1><p id="fecha"></p></header>
+<main>
+<ol>
+<li>En YouTube, cambia al canal que dice cada grupo.</li>
+<li>Toca <b>Copiar título</b> y luego <b>Subir a YouTube</b>.</li>
+<li>En YouTube pega el título, pega la descripción, elige <b>Programar</b> a la hora grande y publica.</li>
+<li>Vuelve aquí y toca <b>Hecho</b>.</li>
+</ol>
+<div id="lista"></div>
+</main>
+<script>
+{
+const D=/*DATOS*/null;
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clave=i=>"hecho-"+D.fecha+"-"+i;
+let guardado={};try{guardado=JSON.parse(localStorage.getItem("shorts-hechos")||"{}")}catch(e){}
+document.getElementById("fecha").textContent=D.fecha.split("-").reverse().join("-")+" · "+D.items.length+" Shorts";
+const grupos=[];D.items.forEach((x,i)=>{let g=grupos.find(g=>g.canal===x.canal);if(!g)grupos.push(g={canal:x.canal,items:[]});g.items.push([x,i])});
+document.getElementById("lista").innerHTML=grupos.map(g=>`<h2>${esc(g.canal)}</h2><p class="cambia">Cambia al canal ${esc(g.canal)} en la app de YouTube y sube estos ${g.items.length} seguidos.</p>`+
+ g.items.map(([x,i])=>`<div class="card${guardado[clave(i)]?" hecho":""}" id="c${i}">
+ <div class="hora">${esc(x.hora)}</div><div class="tit">${esc(x.titulo)}</div>
+ <video src="${esc(x.video)}" controls playsinline preload="metadata"></video>
+ <div class="bot"><button class="s" data-a="tit" data-i="${i}">Copiar título</button><button class="s" data-a="des" data-i="${i}">Copiar descripción</button>
+ <button class="p" data-a="sub" data-i="${i}">Subir a YouTube</button>
+ <button class="h" data-a="ok" data-i="${i}">${guardado[clave(i)]?"Hecho ✓":"Hecho"}</button></div>
+ <div class="estado" id="e${i}"></div></div>`).join("")).join("");
+const blobs={};
+const traer=i=>blobs[i]||(blobs[i]=fetch(D.items[i].video).then(r=>r.blob()).then(b=>new File([b],"short_"+(i+1)+".mp4",{type:"video/mp4"})));
+const est=(i,t)=>{document.getElementById("e"+i).textContent=t};
+const copiar=async(i,t,que)=>{try{await navigator.clipboard.writeText(t);est(i,que+" copiado")}catch(e){est(i,"No pude copiar: mantén presionado el texto")}};
+document.getElementById("lista").addEventListener("click",async ev=>{
+ const b=ev.target.closest("button");if(!b)return;const i=+b.dataset.i,x=D.items[i];
+ if(b.dataset.a==="tit"){copiar(i,x.titulo,"Título");traer(i)}
+ if(b.dataset.a==="des"){copiar(i,x.descripcion,"Descripción")}
+ if(b.dataset.a==="sub"){
+  est(i,"Preparando el video…");
+  try{
+   const f=await traer(i);
+   if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:x.titulo});est(i,"Elige YouTube en la lista")}
+   else{const a=document.createElement("a");a.href=x.video;a.download="short_"+(i+1)+".mp4";document.body.appendChild(a);a.click();a.remove();est(i,"Tu navegador no comparte videos: lo bajé. Súbelo desde la app de YouTube con el botón +")}
+  }catch(e){est(i,e.name==="AbortError"?"Cancelado":"Toca otra vez Subir a YouTube (el video ya está listo)")}
+ }
+ if(b.dataset.a==="ok"){const c=document.getElementById("c"+i),k=clave(i);guardado[k]=!guardado[k];c.classList.toggle("hecho",!!guardado[k]);b.textContent=guardado[k]?"Hecho ✓":"Hecho";try{localStorage.setItem("shorts-hechos",JSON.stringify(guardado))}catch(e){}}
+});
+// el primer video se prepara solo, para que "Subir" responda al instante
+if(grupos.length)traer(grupos[0].items[0][1]);
+}
+</script>
+</body>
+</html>
