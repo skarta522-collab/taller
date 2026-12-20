@@ -9,6 +9,10 @@ on:
         description: "0 = solo muestra y piezas; 3 = también el video largo de 3 horas"
         required: false
         default: "0"
+      id:
+        description: "Id de la cola (dormir/cola.json) cuyas piezas se reusan; vacío = lluvia en Vice City"
+        required: false
+        default: ""
       corrida:
         description: "Vacío = piezas nuevas; número de una corrida anterior = reusar su imagen, bucle y lluvia ya aprobados"
         required: false
@@ -30,7 +34,7 @@ jobs:
         if: ${{ inputs.corrida != '' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0 fijada por seguridad
         with:
-          name: dormir-lluvia-vice-city
+          name: ${{ inputs.id != '' && format('dormir-{0}', inputs.id) || 'dormir-lluvia-vice-city' }}
           path: salida
           run-id: ${{ inputs.corrida }}
           github-token: ${{ github.token }}
@@ -40,11 +44,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HORAS: ${{ inputs.horas }}
           REUSAR: ${{ inputs.corrida != '' && 'si' || '' }}
+          COLA: ${{ inputs.id != '' && 'dormir/cola.json' || '' }}
+          COLA_ID: ${{ inputs.id }}
           SALIDA: ${{ github.workspace }}/salida
         run: python3 dormir/lluvia_prueba.py
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 fijada por seguridad
         with:
-          name: ${{ inputs.corrida != '' && 'dormir-lluvia-vice-city-completo' || 'dormir-lluvia-vice-city' }}
+          name: ${{ inputs.corrida != '' && format('{0}-completo', inputs.id != '' && format('dormir-{0}', inputs.id) || 'dormir-lluvia-vice-city') || 'dormir-lluvia-vice-city' }}
           path: salida/
           retention-days: 14
