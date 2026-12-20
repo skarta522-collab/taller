@@ -666,6 +666,9 @@ def nuevo_truco(temas, hechos):
             print("Fotos de referencia del truco:", len(imgs), "(cada cosa que nombre la voz se busca o se crea después, una por una)")
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
             if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
+            # 20-dic: la wiki de GTA mezcla juegos: un "truco de GTA 6" que habla de GTA V (Franklin, Michael, Trevor) no sirve
+            if g == "Grand Theft Auto VI" and re.search(r"\b(GTA ?(V|5|Online)|Grand Theft Auto V\b|Franklin|Michael|Trevor|Los Santos)\b", json.dumps(r, ensure_ascii=False) + w[0]):
+                print("Descartado: la fuente habla de otro GTA, no de GTA 6:", c.get("truco")); continue
             fuentes = [f"Wiki de jugadores {p['wiki']} ({w[0]})"] + ([f"Guía de Steam \"{gs[0]}\" de {gs[1]}"] if gs else [])
             credito = (gs[1] + " (guía de Steam) y " if gs else "") + "la wiki de jugadores de " + g
             if any("redd.it" in u for u in imgs): fuentes.append("Fotos de jugadores en Reddit"); credito += " (fotos de jugadores en Reddit)"
@@ -730,9 +733,23 @@ def guion_desde_tema(pagina="nivelpro"):
     for t in temas:
         if t["clave"] in hechos or not t.get("video"): continue
         if not muestra(t): print("Truco sin imágenes del truco, lo salto:", t["clave"]); continue
+        if t.get("serie_cap"):  # 20-dic: serie por capítulos: va en orden y con datos de la wiki de jugadores
+            sc = t["serie_cap"]
+            if sc.get("anterior") and sc["anterior"] not in hechos: continue
+            if not t.get("notas"):
+                try: w = wiki_texto(sc.get("wiki", "gta.fandom.com"), sc["buscar"], sc.get("palabras", [sc["buscar"]]))
+                except Exception as e: w = None; print("Wiki no respondió para la serie:", str(e)[:80])  # noqa: BLE001
+                if not w: print("Sin datos en la wiki para", t["clave"], "- espera."); continue
+                t["notas"] = w[1][:2500] + f" (Fuente: wiki de jugadores {sc.get('wiki', 'gta.fandom.com')}, {w[0]}.)"
+                t["credito"] = t.get("credito") or "la wiki de jugadores de GTA"
         for intento in range(3):
             reglas = (REGLAS_HISTORIA if t.get("tipo") == "historia" else REGLAS).replace(CIERRE_VOZ, P["voz_cierre"])
             reglas = reglas.replace("QUE_GUARDAR", t.get("guarda", "este truco")).replace("GANCHOS_RECIENTES", ganchos_recientes()).replace("METODO", METODO)
+            if t.get("serie_cap"):
+                sc = t["serie_cap"]
+                reglas += (f"\n- SERIE: este es el CAPÍTULO {sc['n']} de {sc['total']} de la serie \"{sc['serie']}\". La primera frase sigue siendo la escena rara;"
+                           f" la segunda dice \"Capítulo {sc['n']}\". Justo antes del cierre di: \"En el capítulo {sc['n'] + 1}: {sc['siguiente']}.\""
+                           if sc.get("siguiente") else f"\n- SERIE: este es el ÚLTIMO capítulo ({sc['n']}) de la serie \"{sc['serie']}\"; dilo en la segunda frase.")
             prueba = ("\n\nEXPERIMENTO (solo en este reel; si choca con una regla de arriba, manda el experimento): " + EXPERIMENTOS[exp]) if exp and EXPERIMENTOS[exp] else ""
             g = gemini(reglas + ("" if exp else contexto) + prueba + "\n\nJuego: " + t["juego"] + "\nTema: " + t["tema"] + "\nNotas (fuente): " + t.get("notas", "")
                        + ("\nCrédito: " + t["credito"] if t.get("credito") else ""))
