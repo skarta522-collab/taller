@@ -466,6 +466,17 @@ def reprogramar_copias(E, volver=True):
                 E["ig_pend"] = [x for x in E.get("ig_pend", []) if not (x[0] == base and x[1] == pag)]
                 if volver: E.setdefault("espejo_pend", []).append([base, pag])
                 n += 1; continue
+            except urllib.error.HTTPError as e:  # 20-dic: mostrar qué dice Facebook y probar despublicar en vez de borrar
+                cuerpo = e.read().decode("utf-8", "replace")[:300]
+                print("No pude quitar la copia programada", k, e.code, cuerpo)
+                try:
+                    urllib.request.urlopen(urllib.request.Request(f"{API}/{vid}", data=urllib.parse.urlencode({"published": "false", "access_token": FB[pag][1]}).encode()), timeout=60)
+                    print("  La dejé sin publicar (no saldrá):", k)
+                    base = k.split("@")[0]; E["publicados"].pop(k, None)
+                    if ts in E.get("agenda", {}).get(pag, []): E["agenda"][pag].remove(ts)
+                    E["ig_pend"] = [x for x in E.get("ig_pend", []) if not (x[0] == base and x[1] == pag)]
+                    n += 1; continue
+                except urllib.error.HTTPError as e2: print("  Tampoco pude despublicarla:", e2.code, e2.read().decode("utf-8", "replace")[:300])
             except Exception as e: print("No pude quitar la copia programada", k, str(e)[:150])  # noqa: BLE001
         quedan.append(it)
     E["programados"] = quedan
@@ -483,8 +494,8 @@ def publicar(E):
     E.setdefault("programados", []); E.setdefault("ig_pend", [])
     if not E.get("copias_reprogramadas_19dic"):  # 19-dic (su "Sí, reprogámalas"): una sola vez
         reprogramar_copias(E)
-    if not E.get("copias_meta_quitadas_20dic"):  # 20-dic: en Meta nada de copias; se quitan las programadas que aún no salen
-        reprogramar_copias(E, volver=False); E["copias_meta_quitadas_20dic"] = time.time()
+    if not E.get("copias_meta_quitadas_20dic_b"):  # 20-dic: en Meta nada de copias; se quitan las programadas que aún no salen
+        reprogramar_copias(E, volver=False); E["copias_meta_quitadas_20dic_b"] = time.time()
     viejos = E.pop("espejo_pend", [])
     if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return
     FB = paginas_fb(); _FB.clear(); _FB.update(FB)
