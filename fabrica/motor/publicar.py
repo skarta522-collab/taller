@@ -494,8 +494,8 @@ def publicar(E):
     E.setdefault("programados", []); E.setdefault("ig_pend", [])
     if not E.get("copias_reprogramadas_19dic"):  # 19-dic (su "Sí, reprogámalas"): una sola vez
         reprogramar_copias(E)
-    if not E.get("copias_meta_quitadas_20dic_b"):  # 20-dic: en Meta nada de copias; se quitan las programadas que aún no salen
-        reprogramar_copias(E, volver=False); E["copias_meta_quitadas_20dic_b"] = time.time()
+    if any("@" in p[0] and p[3] > time.time() + 600 for p in E["programados"]):  # 20-dic: en Meta nada de copias; se quitan
+        reprogramar_copias(E, volver=False)                                         # las programadas que aún no salen (cada corrida hasta lograrlo)
     viejos = E.pop("espejo_pend", [])
     if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return
     FB = paginas_fb(); _FB.clear(); _FB.update(FB)
