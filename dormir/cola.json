@@ -1,6 +1,6 @@
 {
  "inicio": "2026-12-18",
- "nota": "Un video por día, en orden. Cada uno con escena y sonido propios (regla de YouTube contra videos repetidos). Títulos: primero lo que la gente busca, luego el juego, luego horas y 'Sin Anuncios Durante el Video'.",
+ "nota": "Un video por día, en orden. Cada uno con escena y sonido propios (regla de YouTube contra videos repetidos). Títulos: primero lo que la gente busca, luego el juego, luego horas y 'Sin Anuncios Durante el Video'. Partículas: lluvia solo cuando la escena es una ventana que llena el cuadro; nieve solo en exteriores; brasas en interiores con fuego.",
  "videos": [
   {
    "id": "chimenea_navidad_vice_city",
@@ -22,7 +22,7 @@
   {
    "id": "cabana_bloques_navidad",
    "canal": "Secretos Gamer",
-   "particulas": "nieve",
+   "particulas": "brasas",
    "prompt": "Cozy wooden cabin interior made of soft voxel blocks on a snowy winter night, crackling fireplace, Christmas tree with warm lights, snow falling outside a large window, pine forest, warm lantern glow, peaceful, highly detailed, cinematic, no people, no text, no logos",
    "sonidos": [
     "sint:fuego",
@@ -40,7 +40,7 @@
    "id": "gato_lluvia_vice_city",
    "canal": "Secretos de GTA 6",
    "particulas": "lluvia",
-   "prompt": "A fluffy white cat sleeping curled up on a soft cushion by a large rainy window at night, view of a tropical Miami-style neon city with palm trees and pink and teal lights reflected on wet streets, cozy dim room, calm, cinematic, highly detailed, no people, no text, no logos",
+   "prompt": "View through a large rain-covered window at night, a fluffy white cat sleeping curled up on the windowsill in the foreground, outside a tropical Miami-style neon city with palm trees, pink and teal lights blurred by raindrops on the glass, calm, cinematic, highly detailed, no people, no text, no logos",
    "sonidos": [
     "cat purring|sint:ronroneo",
     "rain on window|rain"
@@ -90,7 +90,7 @@
   {
    "id": "taberna_fantasia_lluvia",
    "canal": "Secretos Gamer",
-   "particulas": "lluvia",
+   "particulas": "brasas",
    "prompt": "Cozy medieval fantasy tavern interior at night, crackling stone fireplace, candles, wooden tables, rain falling outside the old glass windows, warm amber light, peaceful, fantasy role playing game art, highly detailed, cinematic, no people, no text, no logos",
    "sonidos": [
     "rain on window|rain",
@@ -108,7 +108,7 @@
    "id": "lluvia_ciudad_cyberpunk",
    "canal": "Secretos Gamer",
    "particulas": "lluvia",
-   "prompt": "Cozy small apartment at night in a futuristic cyberpunk megacity, rain streaming down a big window, glowing purple and cyan neon signs and flying cars far away, warm desk lamp inside, calm, cinematic, highly detailed, no people, no text, no logos",
+   "prompt": "View through a large rain-covered window at night in a futuristic cyberpunk megacity, rain streaming down the glass, glowing purple and cyan neon signs and flying cars far away, dim cozy room edge, calm, cinematic, highly detailed, no people, no text, no logos",
    "sonidos": [
     "rain on window|rain",
     "heavy rain|thunder rain"
