@@ -33,7 +33,7 @@ jobs:
           COLA_ID: ${{ inputs.id }}
           SALIDA: ${{ github.workspace }}/salida
         run: |
-          python3 dormir/lluvia_prueba.py | tee salida_log.txt
+          mkdir -p salida && python3 dormir/lluvia_prueba.py | tee salida_log.txt
           echo "id=$(grep -o 'Video de la cola: [a-z0-9_]*' salida_log.txt | head -1 | cut -d' ' -f5)" >> "$GITHUB_OUTPUT"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2 fijada por seguridad

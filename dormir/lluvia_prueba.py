@@ -30,7 +30,8 @@ if os.environ.get("COLA"):
     if _id: ITEM = next(v for v in _v if v["id"] == _id)
     else:
         _d = (datetime.date.today() - datetime.date.fromisoformat(_c["inicio"])).days
-        ITEM = _v[_d % len(_v)]
+        if not 0 <= _d < len(_v): print("Cola terminada: no hay video para hoy (agregar más a cola.json)."); sys.exit(0)
+        ITEM = _v[_d]
     PROMPT, PARTICULAS, SONIDOS = ITEM["prompt"], ITEM.get("particulas", "lluvia"), ITEM.get("sonidos", [])
     print("Video de la cola:", ITEM["id"], "->", ITEM["canal"])
 
