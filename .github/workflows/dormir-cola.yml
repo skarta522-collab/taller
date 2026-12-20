@@ -1,5 +1,5 @@
 name: Videos para dormir - cola diaria
-# 20-dic-2026 (pedido de Jhossep: más videos para dormir): arma 1 video por día de dormir/cola.json, en orden:
+# 20-dic-2026 (pedido del dueño: más videos para dormir): arma 1 video por día de dormir/cola.json, en orden:
 # imagen propia (Cloudflare, gratis), bucle de 60 s con lluvia/nieve/brasas, sonido libre (CC0/dominio público),
 # muestra de 1 minuto, miniatura, título y créditos. NO publica: queda como artefacto, listo para subir en privado.
 # Hora: 11:47 am Bogotá, sin chocar con las tandas de la fábrica.
