@@ -19,7 +19,9 @@ os.environ["PAGINAS_ROTACION"] = "kratox"
 import piloto  # noqa: E402
 from temas_auto import bajar, steam_video, limpio  # noqa: E402
 
-TIENDA = os.environ.get("KRATOX_TIENDA", "https://kratoxgames.skarta522.workers.dev").rstrip("/")
+# 20-dic: la dirección de la tienda no va en el código público: sale de la variable KRATOX_TIENDA o del archivo privado temas/kratox_tienda.txt
+_FT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "temas", "kratox_tienda.txt")
+TIENDA = (os.environ.get("KRATOX_TIENDA") or (open(_FT).read().strip() if os.path.exists(_FT) else "")).rstrip("/")
 TEMAS_K = os.path.join(RAIZ, "temas", "kratox.json")
 COLA_K = os.path.join(RAIZ, "reels", "cola_kratox")
 CUANTOS = 6  # temas listos con tráiler que se dejan preparados

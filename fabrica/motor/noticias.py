@@ -1,4 +1,4 @@
-"""Noticias de videojuegos del día (19-dic-2026, pedido de Jhossep): GTA 6, juegos, consolas, PC y compañías
+"""Noticias de videojuegos del día (19-dic-2026, pedido del dueño): GTA 6, juegos, consolas, PC y compañías
 (Xbox, PlayStation, Nintendo, Steam). Lee RSS públicos (temas/noticias_fuentes.txt), elige 1 o 2 noticias reales de
 las últimas 24 h que estén en AL MENOS DOS medios distintos, descarta rumores y filtraciones, y escribe guiones cortos
 para la cola. Pasan por la misma revisión y el mismo aviso con Rechazar que los demás reels."""

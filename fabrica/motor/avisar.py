@@ -1,5 +1,5 @@
 # Manda al celular (ntfy) cada reel con su texto.
-# 17-dic-2026 (pedido de Jhossep): antes de avisar, la fábrica revisa el reel (revisar_reel.py). Si no pasa, NO se publica y
+# 17-dic-2026 (pedido del dueño): antes de avisar, la fábrica revisa el reel (revisar_reel.py). Si no pasa, NO se publica y
 # llega un aviso con el motivo. Si pasa, llega con el botón Rechazar: si nadie lo toca en 2 horas, se publica solo en el
 # siguiente horario (lo hace publicar.py al recoger). AUTO_PUBLICAR=no vuelve al modo viejo (solo botón Aprobar).
 # Uso: python3 motor/avisar.py <carpeta con mp4 y txt> clave1 clave2 ...   (necesita NTFY_TEMA)

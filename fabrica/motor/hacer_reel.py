@@ -99,7 +99,7 @@ async def voz(texto, nombre, salida, palabras):
     json.dump(W, open(palabras, "w"), ensure_ascii=False)
 
 def musica_libre():
-    """19-dic (aprobado por Jhossep): pista nueva de Openverse (sin llave), SOLO de dominio público (CC0 o PDM): se puede usar
+    """19-dic (aprobado por el dueño): pista nueva de Openverse (sin llave), SOLO de dominio público (CC0 o PDM): se puede usar
     en reels con anuncios sin dar crédito ni pagar. Si no hay o no baja, el reel sigue con la música de siempre."""
     import random, urllib.parse
     try:
@@ -117,7 +117,7 @@ def musica_libre():
 
 KOKORO_VOCES = {"es": ("em_alex", "ef_dora", "es"), "en": ("am_michael", "af_heart", "en-us")}  # Kokoro no tiene alemán ni árabe
 def voz_kokoro(texto, nombre, salida, palabras):
-    """19-dic (aprobado por Jhossep): voz de respaldo Kokoro (modelo libre Apache 2.0, uso comercial permitido) cuando la voz
+    """19-dic (aprobado por el dueño): voz de respaldo Kokoro (modelo libre Apache 2.0, uso comercial permitido) cuando la voz
     de Microsoft no responde. Corre en la máquina, sin cuenta ni llave. Kokoro no da el tiempo de cada palabra: se reparte
     la duración según el largo de cada palabra (los subtítulos quedan casi exactos)."""
     lg = nombre.split("_")[0] if nombre[:3] in ("en_", "de_", "ar_") else "es"
@@ -145,7 +145,7 @@ def voz_kokoro(texto, nombre, salida, palabras):
 
 def main():
     C = json.load(open(sys.argv[1]))
-    # 19-dic (pedido de Jhossep): todos los reels cierran invitando a seguir/suscribirse, antes del cierre de siempre
+    # 19-dic (pedido del dueño): todos los reels cierran invitando a seguir/suscribirse, antes del cierre de siempre
     if not C.get("idioma") and C.get("palabra_cierre", "Juega") in C["texto"] and "Síguenos" not in C["texto"]:
         pc = C.get("palabra_cierre", "Juega"); i = C["texto"].rfind(pc)
         C["texto"] = C["texto"][:i] + "Síguenos para más trucos. " + C["texto"][i:]
@@ -283,15 +283,30 @@ def main():
         while t < t1 - 0.05:
             d = min(step, t1 - t); out.append([src, srcs[i % len(srcs)], round(d, 3)]); t += d; i += 1
         return out
+    fin_bg = [src, T["final"][0]]
     clips = [[src, T["gancho"], round(hook, 3)]] + fill(hook, rev, B[2] * 4, T["recorrido"]) + \
             fill(rev, close, 1.714, T["revelacion"]) + fill(close, princ, 3.43, T["final"])
 
+    # 20-dic (pedido del dueño: "No quiero videos de fondo repetidos. A menos que sean pedacitos muy pequeños."):
+    # las tomas de fondo se reparten entre todos los videos del juego y no repiten lo de los reels recientes.
+    # Cada idioma lleva su propia cuenta (son canales distintos). Si no queda video libre: rechazado.
+    if not C.get("momentos"):
+        import fondos
+        fuentes = fondos.traer_fuentes(C, src, bajar_video)
+        if fuentes:
+            todo = clips + [[src, T["final"][0], 4.5]]
+            nuevos, repetido, reg = fondos.elegir(C, todo, fuentes, k)
+            print("Fondo: segundos repetidos con reels recientes:", repetido)
+            if repetido > float(os.environ.get("FONDOS_MAX_REPETIDO", "3")):
+                print("RECHAZADO: el video de fondo repite %s s de reels recientes (no queda video libre de este juego)" % repetido); sys.exit(7)
+            clips, fin_bg = nuevos[:-1], nuevos[-1]
+            fondos.anotar(reg)
     def tarjeta(c):
         fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
         return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 820)]
     S = {"key": k, "vo": vo, "words": f"vo_{k}_words.json", "logo": LOGO, "logo_w": 520, "bed": C.get("sonido_juego", 0.2),
          "music": f"mus_{k}.wav", "music_flat": True, "music_start": 0, "series": C.get("serie", "SECRETOS DE GTA 6"), "portada": portada(C), "rtl": C.get("idioma") == "ar",
-         "title": C["titulo"].upper(), "clips": clips, "end_bg": [src, T["final"][0]], "end": C.get("cierre", CIERRES.get(C.get("idioma"), CIERRE_DEFECTO)),
+         "title": C["titulo"].upper(), "clips": clips, "end_bg": fin_bg[:2], "end": C.get("cierre", CIERRES.get(C.get("idioma"), CIERRE_DEFECTO)),
          "text": C["texto"], "gamma": C.get("brillo"), "blackout": [rev - 0.8, rev] if C.get("apagon", False) else None,
          "inserts": inserts, "cards": [tarjeta(c) for c in C.get("tarjetas", [])],
          # 17-dic: encuadre variado (completo/acercado) y 1 de cada 3 reels con el sonido del tráiler de fondo en vez de música

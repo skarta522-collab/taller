@@ -1,4 +1,4 @@
-"""Molde: historias narradas para dormir en mundos de juego (19-dic-2026, pedido de Jhossep para Secretos Gamer).
+"""Molde: historias narradas para dormir en mundos de juego (19-dic-2026, pedido del dueño para Secretos Gamer).
 Para público gamer general (NO dirigido a niños): personajes propios, imágenes propias con IA (Cloudflare FLUX, gratis),
 voz Dalia lenta, fondo suave de chimenea o lluvia de dominio público, y subtítulos en archivo aparte (.srt) para YouTube.
 Personajes de juegos reales NO se dibujan con IA ni se les inventan historias: esos van con el molde de historia real.

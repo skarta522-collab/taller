@@ -1,4 +1,4 @@
-"""Video de prueba para dormir (19-dic-2026, pedido aprobado por Jhossep: "Si a todo").
+"""Video de prueba para dormir (19-dic-2026, pedido aprobado por el dueño: "Si a todo").
 Arma las piezas de "Lluvia de noche en Vice City - 3 horas para dormir":
   1) imagen propia con IA (Cloudflare Workers AI, FLUX; gratis),
   2) bucle de video de 60 s sin cortes (acercamiento muy lento + lluvia que cae, sin destellos),
@@ -238,7 +238,7 @@ def main():
             m = re.findall(r"M:\s*(-?[0-9.]+)", r); vals = [float(x) for x in m if float(x) > -70]
             print(f"Volumen desde {ini // 60} min: promedio {sum(vals) / max(len(vals), 1):.1f}, máximo {max(vals, default=0):.1f} (LUFS momentáneo)")
     cred = "\n".join(f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
-    # Regla de títulos (19-dic, pedido de Jhossep: "un nombre que la gente los encuentre"): primero la frase que la gente
+    # Regla de títulos (19-dic, pedido del dueño: "un nombre que la gente los encuentre"): primero la frase que la gente
     # busca ("Lluvia Relajante para Dormir", "Sonido de Lluvia"), después el juego, y al final horas y "Sin Anuncios
     # Durante el Video" (lo usan los más vistos en español). Árabe: "أصوات المطر للنوم" + horas + "الأرق". Máx. ~100 letras.
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(

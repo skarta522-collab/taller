@@ -1,4 +1,4 @@
-"""Recopilación larga para YouTube (19-dic-2026, pedido de Jhossep: "Arma la recopilación").
+"""Recopilación larga para YouTube (19-dic-2026, pedido del dueño: "Arma la recopilación").
 Junta reels ya hechos en un video horizontal 1920x1080 (el reel vertical al centro sobre su propio fondo desenfocado),
 con una tarjeta "#N título" antes de cada uno, sin las pantallas finales repetidas, y un cierre pidiendo suscribirse.
 Escribe también el título, la descripción con capítulos (minuto de cada truco) y los hashtags. No publica nada.

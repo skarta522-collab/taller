@@ -20,7 +20,7 @@ def api(ruta, tok=LLAVE, datos=None, metodo=None, crudo=False):
     except urllib.error.HTTPError as e:
         return {"_error": e.code, "_msg": e.read().decode(errors="replace")[:200]}
 
-# Recetario: (nombre, patrón en el registro, qué hacer, texto para Jhossep si le toca a él)
+# Recetario: (nombre, patrón en el registro, qué hacer, texto para el dueño si le toca a él)
 RECETAS = [
     ("maquina_apagada", r"shutdown signal|exit code 143|lost communication|The operation was canceled", "relanzar", ""),
     ("red_caida", r"Connection reset|timed out|Temporary failure in name resolution|502 Bad Gateway|503 Service", "relanzar", ""),
@@ -32,7 +32,7 @@ RECETAS = [
     ("sin_minutos", r"spending limit|recent account payments have failed|billing", "avisar",
      "GitHub dejó sin minutos a la privada. La fábrica sigue en el taller gratis; dile a Claude para pasar lo que falte."),
 ]
-# 19-dic: la llave del taller NO tiene permiso de Actions en la privada (decisión de Jhossep por seguridad).
+# 19-dic: la llave del taller NO tiene permiso de Actions en la privada (decisión del dueño por seguridad).
 # La privada se relanza sola con su propio "Reintento"; aquí se vigila y relanza solo lo del taller.
 VIGILAR = [(YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml")]
 # Horarios (UTC) en que cada flujo tiene que haber corrido, y cómo relanzarlo si GitHub se lo saltó

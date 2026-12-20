@@ -1,4 +1,4 @@
-# Publicar en Facebook (página Nivel Pro) SOLO los reels que Jhossep aprobó con el botón del celular.
+# Publicar en Facebook (página Nivel Pro) SOLO los reels que el dueño aprobó con el botón del celular.
 # Uso (lo corre GitHub):  python3 motor/publicar.py <carpeta de la rama videos> [recoger] [publicar]
 #   recoger  -> lee los toques de "Aprobar" (ntfy) y los anota en aprobados.json
 #   publicar -> sube a Facebook el primer reel aprobado que no se haya publicado (uno por horario)
@@ -66,7 +66,7 @@ def recoger_auto(E):
         E["aprobados"].append(clave); print("APROBADO SOLO (nadie lo rechazó en 2 h):", clave)
 
 def errocode_solos(E):
-    # 19-dic (pedido de Jhossep: "Quita eso de que me toque aprobar los reels, que todos se suban"): los reels de Errocode
+    # 19-dic (pedido del dueño: "Quita eso de que me toque aprobar los reels, que todos se suban"): los reels de Errocode
     # no esperan botón. Cada uno que esté en la rama y pase la revisión automática (revisar_reel.py) queda aprobado al momento;
     # si no pasa, queda en "no_pasaron" y no se publica. El aviso de la rama videos nunca corría (ese flujo no vive en la rama).
     import glob
@@ -149,10 +149,12 @@ def post(url, datos=None, cabeceras=None, cuerpo=None):
 
 BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"], "nexseller": ["nexseller"], "mitienda": ["mi tienda digital", "mi tiendita digital", "mitienditadigital", "mitienda"]}
 WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422", "kratox": "573202799422"}  # Kratox usa el 320 (su sí 17-dic 2:40 pm)  # los dos vistos en el botón de cada página
-ESPEJO = {"nivelpro": ["gpultimate"]}
+ESPEJO = {}  # 20-dic: sin copias en Meta; Colombia game pass Ultimate recibe reels propios
 # 18-dic (su pedido): los reels de juegos aprobados salen también en Nexseller y Mi Tienda Digital (Facebook + su Instagram),
 # un horario DESPUÉS de la página original (cola E["espejo_pend"]), 1 por página y por horario, para no publicar todo al mismo minuto.
-ESPEJO_LUEGO = {"nivelpro": ["nexseller", "mitienda"], "kratox": ["nexseller", "mitienda"]}
+# 20-dic (su pedido): en Meta (Facebook e Instagram) cada página publica un reel DISTINTO; las copias del mismo reel en otras
+# páginas de Meta tenían 0 vistas. Nexseller y Mi Tiendita reciben sus propios reels de la fábrica. Copias solo a TikTok y YouTube.
+ESPEJO_LUEGO = {}
 def es_truco_gta6(k):  # 18-dic (su "Sí, en todas"): los trucos de GTA 6 salen en todas las páginas de juegos
     return k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")
 # 18-dic (su pedido "en distintos horarios"): en cada horario las páginas no salen al mismo minuto.
@@ -447,7 +449,7 @@ def retirar_programado(E, clave):
     E["programados"] = quedan
     E["ig_pend"] = [x for x in E.get("ig_pend", []) if x[0] != clave]
 
-def reprogramar_copias(E):
+def reprogramar_copias(E, volver=True):
     """19-dic: las copias idénticas que estaban PROGRAMADAS (y aún no salen) se quitan de Facebook y vuelven a la cola de
     copias, para salir en versión distinta y en días distintos. No toca nada ya publicado ni las originales."""
     import time
@@ -460,10 +462,12 @@ def reprogramar_copias(E):
                 base = k.split("@")[0]; E["publicados"].pop(k, None)
                 if ts in E.get("agenda", {}).get(pag, []): E["agenda"][pag].remove(ts)
                 E["ig_pend"] = [x for x in E.get("ig_pend", []) if not (x[0] == base and x[1] == pag)]
-                E.setdefault("espejo_pend", []).append([base, pag]); n += 1; continue
+                if volver: E.setdefault("espejo_pend", []).append([base, pag])
+                n += 1; continue
             except Exception as e: print("No pude quitar la copia programada", k, str(e)[:150])  # noqa: BLE001
         quedan.append(it)
-    E["programados"] = quedan; E["copias_reprogramadas_19dic"] = time.time()
+    E["programados"] = quedan
+    if volver: E["copias_reprogramadas_19dic"] = time.time()
     print("Copias idénticas quitadas para reprogramar en versión distinta:", n)
 
 IDIOMAS = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}  # 19-dic: canales de YouTube (no van a Facebook; los manda tiktok_buffer.py)
@@ -477,6 +481,8 @@ def publicar(E):
     E.setdefault("programados", []); E.setdefault("ig_pend", [])
     if not E.get("copias_reprogramadas_19dic"):  # 19-dic (su "Sí, reprogámalas"): una sola vez
         reprogramar_copias(E)
+    if not E.get("copias_meta_quitadas_20dic"):  # 20-dic: en Meta nada de copias; se quitan las programadas que aún no salen
+        reprogramar_copias(E, volver=False); E["copias_meta_quitadas_20dic"] = time.time()
     viejos = E.pop("espejo_pend", [])
     if not pend and not viejos and not E["programados"] and not E["ig_pend"]: print("Nada aprobado por publicar."); return
     FB = paginas_fb(); _FB.clear(); _FB.update(FB)
@@ -530,7 +536,7 @@ def publicar(E):
         E["aprobados"].remove(k); resumen.append(f"{NOMBRES.get(pag, pag)}: {fecha(t)}")
         for esp in ESPEJO.get(pag, []):  # la página de los dos: a la misma hora
             if esp in FB: programar(k, esp, t - 1, como=esp)
-        for i, esp in enumerate(ESPEJO_LUEGO.get(pag, []) + (["kratox", "gamepassbogota"] if pag == "nivelpro" and es_truco_gta6(k) else [])):
+        for i, esp in enumerate(ESPEJO_LUEGO.get(pag, []) + []):
             # 19-dic: las copias salen días después (2, 4, 6, 8) y en versión distinta: el mismo video el mismo día lo frena Facebook
             if esp in FB: programar(k, esp, t + 86400 * (2 + 2 * i), como=esp)
         avisar("Programado: " + k, f"El reel {k} ya quedó subido y sale en {NOMBRES.get(pag, pag)} el {fecha(t)} (y sus copias en las otras páginas después). Si tocas Rechazar en su aviso antes de esa hora, la fábrica lo quita.")

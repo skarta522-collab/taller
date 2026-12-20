@@ -1,4 +1,4 @@
-# Revisión automática de un reel antes de avisar (17-dic-2026, pedido de Jhossep: "la fábrica lo revisa, que esté bien").
+# Revisión automática de un reel antes de avisar (17-dic-2026, pedido del dueño: "la fábrica lo revisa, que esté bien").
 # Si algo falla, el reel NO se publica y llega un aviso con el motivo. Gratis: solo ffmpeg, sin Gemini.
 # Uso: python3 motor/revisar_reel.py <video.mp4> [pagina] [archivo_publicacion.txt]   -> imprime OK o los problemas
 import re, subprocess, sys

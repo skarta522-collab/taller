@@ -113,6 +113,22 @@ def video_xbox(nombre):
         print("Tienda Xbox no respondió para", nombre, str(e)[:80]); return "", ""
 
 
+def videos_xbox_todos(nombre):
+    """20-dic: TODOS los tráilers de todas las fichas del juego en la tienda Xbox (para variar el video de fondo)."""
+    if nombre not in XBOX_IDS: return []
+    ps = bajar("https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=" + XBOX_IDS[nombre]
+               + "&market=CO&languages=es-co,es-mx,en-us")["Products"]
+    out = []
+    for p in ps:
+        for lp in p.get("LocalizedProperties") or [{}]:
+            for v in lp.get("Videos") or []:
+                u = v.get("Uri") or ""
+                if u.startswith("//"): u = "https:" + u
+                if u.startswith("http"): out.append(u)
+            out += _uris(lp.get("CMSVideos"))
+    return list(dict.fromkeys(out))
+
+
 def video_de(nombre, con_resenas=False):
     """Juegos de XBOX_IDS: tienda Xbox (la búsqueda de Steam devolvería otro juego, ej. GTA V). Los demás: Steam."""
     if nombre not in XBOX_IDS: return steam(nombre, con_resenas)

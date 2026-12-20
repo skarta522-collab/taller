@@ -1,11 +1,11 @@
-# Aparato TikTok: manda a TikTok, con Buffer (plan gratis), los reels que Jhossep YA aprobó y que ya salieron en Facebook.
+# Aparato TikTok: manda a TikTok, con Buffer (plan gratis), los reels que el dueño YA aprobó y que ya salieron en Facebook.
 # No publica nada que no tenga su "Aprobar". Lo corre GitHub (gratis), sin Claude.
 # Uso:  python3 motor/tiktok_buffer.py <carpeta de la rama videos> probar|publicar
 #   iniciar  -> al encender: anota lo ya publicado como viejo, no manda nada.
 #   probar   -> solo lee: lista los canales de TikTok conectados en Buffer y las opciones del API. No sube ni publica nada.
 #   publicar -> sube a Buffer cada reel aprobado y publicado en Facebook que aún no fue a TikTok, y Buffer lo publica.
 # Secreto: BUFFER_API_KEY (Buffer > Settings > API). Nunca se imprime.
-# Marca "generado con IA" en TikTok por defecto (voz sintética; pedido de Jhossep 17-dic). TIKTOK_IA=no la quita.
+# Marca "generado con IA" en TikTok por defecto (voz sintética; pedido del dueño 17-dic). TIKTOK_IA=no la quita.
 # Variables (opcionales): TIKTOK_DESTINOS="nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7"
 #   TIKTOK_POR_CORRIDA=1 (cuántos reels por canal en cada corrida)
 def t8(t):
@@ -138,11 +138,11 @@ def publicar():
     R = json.load(open(REG))
     org = organizacion(); tt = canales(org)
     hechos = {}
-    futuro = {p[0] for p in E.get("programados", []) if len(p) > 3 and p[3] > time.time()}  # 18-dic: programado en FB para más adelante → TikTok espera a esa hora
+    futuro = {p[0] for p in E.get("programados", []) if len(p) > 3 and p[3] > time.time() - 3 * 3600}  # 20-dic: TikTok y YouTube salen mínimo 3 h después de Facebook (horarios distintos)  # 18-dic: programado en FB para más adelante → TikTok espera a esa hora
     for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
         base, _, esp = k.partition("@")
         if k.startswith("prueba") or k in R or k in futuro: continue
-        if esp and not (esp == "gamepassbogota" and (base.startswith("gta6_") or base.startswith("truco_grand_theft_auto_vi"))): continue  # 18-dic: copias solo de trucos GTA 6 a ultimat7
+        if esp: continue  # 20-dic: cada cuenta de TikTok recibe los reels propios de su página, nunca la copia de otra
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
         if not usuario or hechos.get(usuario, 0) >= POR: continue
@@ -215,12 +215,16 @@ def estado():
     malos = []
     for k, v in R.items():
         if not isinstance(v, dict) or not v.get("buffer"): continue
-        try:
-            x = gql("query($i: PostInput!){ post(input:$i){ %s } }" % " ".join(pedir), {"i": {"id": v["buffer"]}})["post"]
-        except SystemExit as e:
-            print("ESTADO TIKTOK", k, "@" + v.get("tiktok", "?"), "no pude leerlo:", str(e)[:300]); continue
+        x, err = None, ""
+        for n in ([0, 1, 2] if "#yt" in k else [0]):  # 20-dic: los de YouTube pueden estar en la cuenta 2 o 3 de Buffer
+            if not LLAVES[n]: continue
+            usar(n)
+            try: x = gql("query($i: PostInput!){ post(input:$i){ %s } }" % " ".join(pedir), {"i": {"id": v["buffer"]}})["post"]; break
+            except SystemExit as e: err = str(e)[:300]
+        usar(0)
+        if x is None: print("ESTADO", k, "no pude leerlo:", err); continue
         st = str((x or {}).get("status", "")).lower()
-        print("ESTADO TIKTOK", k, "@" + v.get("tiktok", "?"), "->", x)
+        print("ESTADO", k, "@" + str(v.get("tiktok") or v.get("youtube") or "?"), "->", x)
         if st not in ("sent", "published"): malos.append(f"{k} @{v.get('tiktok')}: {st or 'sin dato'}")
     if malos: avisar("TikTok: hay reels que no salieron", "\n".join(malos)[:900])
     else: print("Todo lo mandado figura como publicado en TikTok.")
