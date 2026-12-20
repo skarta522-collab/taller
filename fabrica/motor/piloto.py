@@ -849,7 +849,8 @@ def clip_xbox(juego):
     usados = set(open(usados_f).read().split()) if os.path.exists(usados_f) else set()
     norm = lambda t: set(re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).split())
     for c in sorted(indice, key=lambda c: c.get("fecha", ""), reverse=True):
-        if c["archivo"] in usados or not (norm(juego) <= norm(c.get("juego")) or norm(c.get("juego")) <= norm(juego)) or not norm(c.get("juego")): continue
+        if not (norm(juego) <= norm(c.get("juego")) or norm(c.get("juego")) <= norm(juego)) or not norm(c.get("juego")): continue
+        if c["archivo"] in usados and os.environ.get("CLIPS_UNA_VEZ") == "si": continue  # 20-dic: un clip sirve para varios reels (cortes distintos)
         open(usados_f, "a").write(c["archivo"] + "\n"); print("Clip propio de Xbox para", juego, ":", c["archivo"])
         return "rama:clips-xbox/" + c["archivo"]
     return ""
@@ -926,6 +927,13 @@ def uno(pagina="nivelpro"):
     shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
     shutil.rmtree(os.path.join(RAIZ, "reels", "escenas", C["clave"]), ignore_errors=True)  # 20-dic: escenas ya usadas
     pub = ordenar_pie(C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes."), C.get("texto", ""))
+    fc = os.path.join(RAIZ, "salida", C["clave"] + "_creditos.txt")  # 20-dic: créditos de cada fuente del fondo
+    if os.path.exists(fc) and open(fc).read().strip():
+        pub += "\nCréditos de video: " + "; ".join(x for x in open(fc).read().split("\n") if x.strip()) + "."
+    jt = (C.get("juego") or C.get("serie") or C.get("clave", "")).lower()
+    if "minecraft" in jt: pub += "\nNOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT."
+    if "fortnite" in jt: pub += ("\nPortions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. "
+                                 "This material is not official and is not endorsed by Epic.")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
     print("HECHO", C["clave"]); return C["clave"]

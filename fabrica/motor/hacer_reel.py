@@ -344,6 +344,8 @@ def main():
                 print("RECHAZADO: el video de fondo repite %s s de reels recientes (no queda video libre de este juego)" % repetido); sys.exit(7)
             clips, fin_bg = nuevos[:-1], nuevos[-1]
             fondos.anotar(reg)
+            try: open(os.path.join(RAIZ, "salida", k + "_creditos.txt"), "w").write("\n".join(fondos.creditos(reg)))
+            except Exception: pass  # noqa: BLE001
     def tarjeta(c):
         fin = princ if c["hasta"] == "cierre" else wt(c["hasta"])
         return [c["texto"].upper(), wt(c["desde"]), fin, c.get("altura", 820)]

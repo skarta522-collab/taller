@@ -84,20 +84,25 @@ def traer_fuentes(C, principal, bajar):
     juego = juego.split("|")[0]
     try: urls += json.load(open(EXTRA)).get(juego, [])
     except Exception: pass  # noqa: BLE001
+    propios = []
+    if juego and os.environ.get("FONDOS_CLIPS", "si") == "si":  # 20-dic: sus clips propios de CUALQUIER juego, primero
+        try:
+            subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, check=True, timeout=120)
+            idx = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=RAIZ, capture_output=True, text=True).stdout or "[]")
+            norm = lambda t: set(re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).split()) - {"the", "of", "de", "la", "el"}
+            nj = norm(juego.replace("VI", "vi"))
+            propios = ["rama:clips-xbox/" + c["archivo"] for c in idx if norm(c.get("juego")) and (nj <= norm(c.get("juego")) or norm(c.get("juego")) <= nj)]
+        except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
+    urls = propios + urls
     if juego:
         try:
             import temas_auto
-            urls += temas_auto.videos_xbox_todos(juego)
-        except Exception as e: print("Fondos: la tienda Xbox no dio más tráilers:", str(e)[:80])  # noqa: BLE001
-    if juego == GTA and os.environ.get("FONDOS_CLIPS", "si") == "si":  # sus clips propios de GTA 6 (rama privada clips-xbox)
-        try:
-            subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, check=True, timeout=120)
-            ls = subprocess.run(["git", "ls-tree", "--name-only", "FETCH_HEAD"], cwd=RAIZ, capture_output=True, text=True).stdout.split()
-            urls += ["rama:clips-xbox/" + x for x in ls if x.lower().endswith(".mp4") and "grand_theft_auto_vi" in x.lower()]
-        except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
+            urls += temas_auto.videos_xbox_todos(juego) or []
+            urls += temas_auto.videos_steam_todos(juego)  # 20-dic: todos los tráilers oficiales de Steam
+        except Exception as e: print("Fondos: las tiendas no dieron más tráilers:", str(e)[:80])  # noqa: BLE001
     vistos = {o[0] for o in out}; n = 0
     for u in urls:
-        if fid(u) in vistos or n >= int(os.environ.get("FONDOS_MAX", "6")): continue
+        if fid(u) in vistos or n >= int(os.environ.get("FONDOS_MAX", "8")): continue
         vistos.add(fid(u)); os.makedirs(CACHE, exist_ok=True)
         f = os.path.join(CACHE, "fondo_%s.mp4" % hashlib.md5(fid(u).encode()).hexdigest()[:8])  # se baja una vez por corrida
         try:
@@ -130,7 +135,7 @@ def elegir(C, clips, fuentes, clave):
     for _src, _s0, L in clips:
         mejor = None
         orden = list(range(len(fuentes))); rnd.shuffle(orden)
-        orden.sort(key=lambda i: sum(1 for m in mio if m[0] == fuentes[i][0]))  # turna las fuentes dentro del reel
+        orden.sort(key=lambda i: (sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith("rama:") else 1))  # turna fuentes; sus clips primero
         for i in orden:
             fid_, f, tramos = fuentes[i]
             cand = []
@@ -153,3 +158,18 @@ def elegir(C, clips, fuentes, clave):
 
 def anotar(reg):
     if reg: guardar(reg)
+
+
+def creditos(reg):
+    """20-dic: crédito de cada fuente usada en el fondo, para la descripción."""
+    out = []
+    for i in dict.fromkeys(r["id"] for r in reg):
+        if i.startswith("rama:"): t = "Gameplay propio grabado en Xbox"
+        elif "youtube.com" in i or "youtu.be" in i: t = "Tráiler oficial (canal oficial del juego en YouTube)"
+        elif "steamstatic" in i or "steampowered" in i or "akamaihd" in i: t = "Tráiler oficial (tienda Steam)"
+        elif "xboxservices" in i or "microsoft" in i: t = "Tráiler oficial (tienda Xbox)"
+        elif "pexels" in i: t = "Video de Pexels"
+        elif "pixabay" in i: t = "Video de Pixabay"
+        else: t = "Tráiler oficial"
+        if t not in out: out.append(t)
+    return out

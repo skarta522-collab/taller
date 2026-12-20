@@ -129,6 +129,21 @@ def videos_xbox_todos(nombre):
     return list(dict.fromkeys(out))
 
 
+def videos_steam_todos(nombre):
+    """20-dic: TODOS los tráilers oficiales del juego en Steam (varios videos = fondos que no se repiten)."""
+    r = bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(nombre))
+    quiero = set(_norm(nombre).split())
+    it = next((i for i in r.get("items") or [] if _norm(i.get("name", "")) == _norm(nombre) or quiero <= set(_norm(i.get("name", "")).split())), None)
+    if not it: return []
+    d = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={it['id']}")[str(it["id"])]["data"]
+    out = []
+    for m in (d.get("movies") or [])[:8]:
+        u = next(((m.get(k) or {}).get("max") or (m.get(k) or {}).get("480") for k in ("mp4", "webm") if (m.get(k) or {}).get("max") or (m.get(k) or {}).get("480")), None) \
+            or m.get("hls_h264") or m.get("dash_h264")
+        if u: out.append(u.replace("http://", "https://"))
+    return out
+
+
 def video_de(nombre, con_resenas=False):
     """Juegos de XBOX_IDS: tienda Xbox (la búsqueda de Steam devolvería otro juego, ej. GTA V). Los demás: Steam."""
     if nombre not in XBOX_IDS: return steam(nombre, con_resenas)
