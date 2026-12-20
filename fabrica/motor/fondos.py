@@ -11,6 +11,7 @@ EXTRA = os.path.join(RAIZ, "temas", "fondos_extra.json")
 RECIENTES = int(os.environ.get("FONDOS_RECIENTES", "14"))   # cuántos reels anteriores del mismo juego se miran
 TOLERA = float(os.environ.get("FONDOS_TOLERA", "1.0"))       # segundos repetidos que se aceptan por toma ("pedacitos")
 GTA = "Grand Theft Auto VI"
+_CRED = {}  # crédito de cada video de creador usado (lo pide su dueño)
 
 
 def juego_de(C):
@@ -95,14 +96,23 @@ def traer_fuentes(C, principal, bajar):
         except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
     # 20-dic: los juegos de editoras con reglas de uso (Microsoft, EA, Ubisoft, Nintendo, Capcom, Epic, Riot...) no dejan
     # uso comercial: sus clips propios no van en páginas que venden (Game Pass, Kratox, tiendas); sí en los canales de trucos.
-    VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
-    if C.get("pagina") in VENDEN and juego != GTA: propios = []
+    import fuentes  # 20-dic: lista central de fuentes (temas/fuentes.json)
+    if not fuentes.puede_en_pagina(juego, C.get("pagina")): propios = []
     urls = propios + urls
+    if juego and fuentes.puede_en_pagina(juego, C.get("pagina")):  # gameplay de creadores que dejan usarlo (con su crédito)
+        for cr in fuentes.creadores_de(juego):
+            try:
+                r = subprocess.run(["yt-dlp", "--flat-playlist", "--playlist-end", "8", "-J", cr["canal"]], capture_output=True, text=True, timeout=120)
+                vids = [e.get("url") or ("https://www.youtube.com/watch?v=" + e["id"]) for e in json.loads(r.stdout or "{}").get("entries", []) if e.get("id")]
+                random.Random(C.get("clave", "")).shuffle(vids)
+                for u in vids[:2]: urls.append(u); _CRED[fid(u)] = cr.get("credito", "")
+            except Exception as e: print("Creador", cr.get("nombre"), "no respondió:", str(e)[:80])  # noqa: BLE001
     if juego:
         try:
             import temas_auto
-            urls += temas_auto.videos_xbox_todos(juego) or []
-            urls += temas_auto.videos_steam_todos(juego)  # 20-dic: todos los tráilers oficiales de Steam
+            if fuentes.trailers_ok(juego):  # Blizzard no deja usar sus tráilers
+                urls += temas_auto.videos_xbox_todos(juego) or []
+                urls += temas_auto.videos_steam_todos(juego)  # 20-dic: todos los tráilers oficiales de Steam
         except Exception as e: print("Fondos: las tiendas no dieron más tráilers:", str(e)[:80])  # noqa: BLE001
     urls += relleno()  # 20-dic: videos libres de Pexels y Pixabay, solo de relleno cuando no queda video del juego
     vistos = {o[0] for o in out}; n = 0
@@ -196,7 +206,8 @@ def creditos(reg):
     """20-dic: crédito de cada fuente usada en el fondo, para la descripción."""
     out = []
     for i in dict.fromkeys(r["id"] for r in reg):
-        if i.startswith("rama:"): t = "Gameplay propio grabado en Xbox"
+        if _CRED.get(i): t = _CRED[i]
+        elif i.startswith("rama:"): t = "Gameplay propio grabado en Xbox"
         elif "youtube.com" in i or "youtu.be" in i: t = "Tráiler oficial (canal oficial del juego en YouTube)"
         elif "steamstatic" in i or "steampowered" in i or "akamaihd" in i: t = "Tráiler oficial (tienda Steam)"
         elif "xboxservices" in i or "microsoft" in i: t = "Tráiler oficial (tienda Xbox)"

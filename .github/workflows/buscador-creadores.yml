@@ -1,0 +1,35 @@
+name: Buscador de creadores y fuentes
+# 20-dic (el dueño: "algún aparato que esté buscando todo el día"): 3 veces al día (8:10 am, 1:10 pm y 6:10 pm Colombia)
+# pregunta a Gemini con búsqueda de Google por creadores que dejen usar su gameplay y por fuentes nuevas. Solo deja
+# candidatos en la fábrica privada (temas/candidatos_creadores.json); Claude los verifica de noche. Gasta ~6 consultas al día.
+on:
+  schedule:
+    - cron: "10 13,18,23 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: buscador-creadores
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Código público (este repo)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with: { path: codigo }
+      - name: Datos privados de la fábrica
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with:
+          repository: skarta522-collab/fabrica-reels
+          token: ${{ secrets.FABRICA_LLAVE }}
+          path: f
+      - name: Buscar
+        working-directory: f
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          cp ../codigo/fabrica/motor/buscador_creadores.py motor/
+          python3 motor/buscador_creadores.py 2>&1 | grep -E "^CANDIDATOS" || true
+          git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
+          git add temas/candidatos_creadores.json && git commit -qm "[skip ci] Buscador: candidatos nuevos" || exit 0
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 15; done
