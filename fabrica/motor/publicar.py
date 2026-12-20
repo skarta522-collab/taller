@@ -396,8 +396,10 @@ def subir(k, pid, tok, pagina=None, cuando=None):
     from llamado import con_llamado; txt = con_llamado(txt, k, pag)  # pregunta + seguir (17-dic)
     if pag in WA_LINK and "wa.me" not in txt:  # enlace que abre el chat de WhatsApp de esa página
         txt += "\n\n💬 Escríbenos por WhatsApp: https://wa.me/" + WA_LINK[pag]
-    if pag == "kratox" and "workers.dev" not in txt:
-        txt += "\n\n🎮 Ver página: https://kratoxgames.skarta522.workers.dev"
+    _ft = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "temas", "kratox_tienda.txt")  # 20-dic: dirección en archivo privado
+    _tienda = os.environ.get("KRATOX_TIENDA") or (open(_ft).read().strip() if os.path.exists(_ft) else "")
+    if pag == "kratox" and _tienda and _tienda not in txt:
+        txt += "\n\n🎮 Ver página: " + _tienda
     if pagina and pagina != pagina_de(k):  # 19-dic: una copia para otra página va como versión distinta y con otro texto
         video = variante(video, pagina)
         from variante import texto_distinto; txt = texto_distinto(txt, pagina)
