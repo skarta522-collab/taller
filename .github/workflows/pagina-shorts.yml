@@ -47,7 +47,7 @@ jobs:
           git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
           (cd v && git add tiktok.json && git commit -qm "Shorts del día para la página (Buffer no los repite)" && for i in 1 2 3; do git push -q origin HEAD:videos && break; git pull -q --rebase origin videos; done) || true
           git checkout -q -- motor; git add temas/shorts_dia temas/pagina_shorts_ruta.txt && git commit -qm "[skip ci] Página de Shorts del día" && for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 10; done || true
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
+      - uses: actions/upload-pages-artifact@v3
         with: { path: _site }
       - id: publicar
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+        uses: actions/deploy-pages@v4
