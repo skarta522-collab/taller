@@ -117,7 +117,7 @@ jobs:
           FORZAR_VOZ: ${{ inputs.voz }}
           FORZAR_JUEGO: ${{ inputs.juego }}
           FORZAR_TRUCO: ${{ inputs.truco }}
-          PAGINAS_ROTACION: ${{ inputs.pagina || 'nivelpro,gamepassbogota,kratox' }}
+          PAGINAS_ROTACION: ${{ inputs.pagina || 'nivelpro,gamepassbogota,kratox,gpultimate,nexseller,mitienda' }}
           TRABAJO: ${{ inputs.trabajo }}
         run: |
           # con un gancho a probar, Gemini escribe uno nuevo (no se usan los guiones guardados; nada de esto se sube a la fábrica)
