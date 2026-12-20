@@ -21,6 +21,19 @@ PROMPT = os.environ.get("PROMPT") or (
     "wet streets far below, ocean on the horizon, heavy calm rain, cozy dim interior edge, soft moody lighting, "
     "highly detailed, 4k, peaceful atmosphere, no people, no text, no logos")
 
+# Cola de videos para dormir (20-dic): con COLA=dormir/cola.json se toma el video del día (o COLA_ID) y su escena, partículas,
+# sonidos, título y miniatura. Sin COLA queda el video de prueba de lluvia en Vice City.
+ITEM, PARTICULAS, SONIDOS = None, "lluvia", []
+if os.environ.get("COLA"):
+    import datetime
+    _c = json.load(open(os.environ["COLA"])); _v = _c["videos"]; _id = os.environ.get("COLA_ID", "").strip()
+    if _id: ITEM = next(v for v in _v if v["id"] == _id)
+    else:
+        _d = (datetime.date.today() - datetime.date.fromisoformat(_c["inicio"])).days
+        ITEM = _v[_d % len(_v)]
+    PROMPT, PARTICULAS, SONIDOS = ITEM["prompt"], ITEM.get("particulas", "lluvia"), ITEM.get("sonidos", [])
+    print("Video de la cola:", ITEM["id"], "->", ITEM["canal"])
+
 def run(c): subprocess.run(c, check=True)
 
 def imagen(destino):
@@ -56,11 +69,20 @@ def fondo(ruta):
 def bucle(img, destino):
     """60 s que empalman: el acercamiento va y vuelve (seno) y cada gota da un número entero de vueltas."""
     n = FPS * SEG
-    gotas = []
-    for _ in range(950):
-        largo = random.randint(18, 46); vueltas = random.choice([5, 6, 7, 8, 9])
-        gotas.append((random.uniform(-80, W + 80), random.uniform(0, H + largo), largo, vueltas * (H + largo) / n,
-                      random.randint(28, 85), random.choice([1, 1, 2])))
+    gotas = []   # (x, y, largo, velocidad, alfa, grosor, fase)
+    if PARTICULAS == "lluvia":
+        for _ in range(950):
+            largo = random.randint(18, 46); vueltas = random.choice([5, 6, 7, 8, 9])
+            gotas.append((random.uniform(-80, W + 80), random.uniform(0, H + largo), largo, vueltas * (H + largo) / n,
+                          random.randint(28, 85), random.choice([1, 1, 2]), 0))
+    elif PARTICULAS == "nieve":
+        for _ in range(420):
+            r = random.choice([2, 2, 3, 3, 4, 5]); vueltas = random.choice([1, 2, 2, 3])
+            gotas.append((random.uniform(0, W), random.uniform(0, H + 20), r, vueltas * (H + 20) / n, random.randint(90, 200), 0, random.uniform(0, 6.28)))
+    elif PARTICULAS == "brasas":
+        for _ in range(70):
+            r = random.choice([1, 2, 2, 3]); vueltas = random.choice([1, 2])
+            gotas.append((random.uniform(W * 0.15, W * 0.85), random.uniform(0, H + 20), r, vueltas * (H + 20) / n, random.randint(60, 150), 0, random.uniform(0, 6.28)))
     vin = Image.new("L", (W, H), 0); dv = ImageDraw.Draw(vin)
     for i in range(40): dv.ellipse([-W * 0.25 + i * 8, -H * 0.3 + i * 5, W * 1.25 - i * 8, H * 1.3 - i * 5], fill=int(i * 6.4))
     vin = vin.filter(ImageFilter.GaussianBlur(60))
@@ -76,9 +98,17 @@ def bucle(img, destino):
         cuadro = img.resize((W, H), Image.BILINEAR, box=(x0, y0, x0 + cw, y0 + ch))
         cuadro = Image.composite(cuadro, oscuro, vin)
         capa = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(capa)
-        for (x, y, largo, v, a, g) in gotas:
-            yy = (y + v * f) % (H + largo) - largo; xx = x
-            d.line([(xx, yy), (xx - largo * 0.12, yy + largo)], fill=(200, 210, 235, a), width=g)
+        for (x, y, largo, v, a, g, fa) in gotas:
+            if PARTICULAS == "lluvia":
+                yy = (y + v * f) % (H + largo) - largo
+                d.line([(x, yy), (x - largo * 0.12, yy + largo)], fill=(200, 210, 235, a), width=g)
+            elif PARTICULAS == "nieve":   # cae despacio y se mece (seno con vueltas enteras: empalma)
+                yy = (y + v * f) % (H + 20) - 10; xx = x + 18 * math.sin(2 * math.pi * 2 * f / n + fa)
+                d.ellipse([xx - largo, yy - largo, xx + largo, yy + largo], fill=(240, 244, 255, a))
+            else:   # brasas: suben despacio, naranjas
+                yy = H + 10 - ((y + v * f) % (H + 20)); xx = x + 10 * math.sin(2 * math.pi * 3 * f / n + fa)
+                al = int(a * max(0.0, min(1.0, yy / H)))
+                d.ellipse([xx - largo, yy - largo, xx + largo, yy + largo], fill=(255, 150, 60, al))
         capa = capa.filter(ImageFilter.GaussianBlur(0.7))
         cuadro = Image.alpha_composite(cuadro.convert("RGBA"), capa).convert("RGB")
         ff.stdin.write(cuadro.tobytes())
@@ -143,6 +173,21 @@ def guardar(a, ruta):
 
 def sonido():
     creditos, pistas = [], []
+    if SONIDOS:   # de la cola: una pista por búsqueda, solo CC0/dominio público de Wikimedia Commons
+        for q in SONIDOS:
+            try:
+                for x in commons(q)[:8]:
+                    if any(x["id"] == c["id"] for c in creditos): continue
+                    try: a = sin_saltos(bajar_pista(x, f"p{len(pistas)}"))
+                    except Exception as e: print("Pista descartada:", str(e)[:80]); continue  # noqa: BLE001
+                    pistas.append(a); creditos.append({"id": x["id"], "titulo": x.get("title"), "autor": x.get("creator"), "licencia": x.get("license"),
+                                                        "fuente": x.get("foreign_landing_url"), "segundos": round(len(a) / 48000)})
+                    print("Pista (Commons):", q, "->", x.get("title"), x.get("license"), round(len(a) / 48000), "s"); break
+            except Exception as e: print("Commons falló con", q, str(e)[:100])  # noqa: BLE001
+        if not pistas: sys.exit("Commons no dio sonido libre para " + ", ".join(SONIDOS))
+        for i, a in enumerate(pistas): guardar(a, os.path.join(OUT, f"lluvia_{i + 1}.m4a"))
+        json.dump(creditos, open(os.path.join(OUT, "creditos.json"), "w"), ensure_ascii=False, indent=1)
+        return creditos
     for q, mn, mx in [("heavy rain", 90000, 1800000), ("rain on window", 90000, 1800000), ("rain", 60000, 1800000), ("thunder distant rain", 60000, 1800000)]:
         try:
             for x in openverse(q, mn, mx)[:6]:
@@ -197,7 +242,10 @@ def miniatura(ruta_img, destino):
         f2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
     except OSError: f1 = f2 = ImageFont.load_default()
     d = ImageDraw.Draw(im)
-    for txt, fnt, y, col in [("LLUVIA EN VICE CITY", f1, 520, (255, 255, 255)), ("3 HORAS PARA DORMIR", f2, 625, (120, 230, 255))]:
+    t1, t2 = (ITEM.get("miniatura") or ["", ""]) if ITEM else ("LLUVIA EN VICE CITY", "3 HORAS PARA DORMIR")
+    for txt, fnt, y, col in [(t1, f1, 520, (255, 255, 255)), (t2, f2, 625, (120, 230, 255))]:
+        if not txt: continue
+        while d.textlength(txt, font=fnt) > 1220 and fnt.size > 24: fnt = ImageFont.truetype(fnt.path, fnt.size - 4)
         w = d.textlength(txt, font=fnt); x = (1280 - w) / 2
         d.text((x + 4, y + 4), txt, font=fnt, fill=(0, 0, 0, 220)); d.text((x, y), txt, font=fnt, fill=col)
     im.convert("RGB").save(destino, quality=92)
@@ -241,6 +289,12 @@ def main():
     # Regla de títulos (19-dic, pedido del dueño: "un nombre que la gente los encuentre"): primero la frase que la gente
     # busca ("Lluvia Relajante para Dormir", "Sonido de Lluvia"), después el juego, y al final horas y "Sin Anuncios
     # Durante el Video" (lo usan los más vistos en español). Árabe: "أصوات المطر للنوم" + horas + "الأرق". Máx. ~100 letras.
+    if ITEM:
+        open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
+            f"CANAL: {ITEM['canal']}\n\nTÍTULO:\n{ITEM['titulo']}\n\nDESCRIPCIÓN:\n{ITEM['descripcion']}\n\n"
+            "Imagen creada con IA. No es material oficial de ningún juego.\n\nSonido libre (dominio público):\n" + cred +
+            f"\n\n{ITEM.get('etiquetas', '')}\n\nMARCA AL SUBIR: No es contenido creado para niños. Visibilidad: Privado.\n")
+        print("Listo:", sorted(os.listdir(OUT))); return
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
         "TÍTULO:\nLluvia Relajante para Dormir en Vice City 🌧️ GTA 6 | 3 Horas, Sin Anuncios Durante el Video\n\nDESCRIPCIÓN:\n"
         "Sonido de lluvia relajante para dormir profundamente: llueve de noche sobre Vice City y las luces de neón se reflejan "
