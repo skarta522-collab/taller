@@ -78,14 +78,11 @@ def main():
     total = dur(video)
     # fondo suave: chimenea o lluvia libre (CC0/dominio público), muy bajo bajo la voz
     creditos = []
-    for q in ["fireplace", "crackling fire", "rain"]:
-        try:
-            for x in base.commons(q)[:6]:
-                try: a = base.sin_saltos(base.bajar_pista(x, "fondo"))
-                except Exception: continue  # noqa: BLE001
-                base.guardar(a, os.path.join(OUT, "_fondo.m4a")); creditos.append(x); break
-        except Exception as e: print("Commons falló:", str(e)[:80])  # noqa: BLE001
-        if creditos: break
+    # 20-dic: fondo propio (fuego de chimenea sintetizado): Commons llegó a traer pirotecnia, que no sirve para dormir
+    try:
+        base.guardar(base.sin_saltos(base.sintetico(os.environ.get("FONDO", "fuego"))), os.path.join(OUT, "_fondo.m4a"))
+        creditos.append({"propio": True}); print("Fondo propio sintetizado")
+    except Exception as e: print("Fondo propio falló:", str(e)[:80])  # noqa: BLE001
     final = os.path.join(OUT, "cuento.mp4")
     if creditos:
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", video, "-i", voz_wav, "-stream_loop", "-1", "-i", os.path.join(OUT, "_fondo.m4a"),
@@ -104,11 +101,11 @@ def main():
             fs.write(f"{n}\n{srt_t(a2)} --> {srt_t(b2)}\n{t}\n\n")
     t1, t2 = ((g.get("miniatura") or ["HISTORIA PARA DORMIR", ""]) + ["", ""])[:2]
     miniatura(os.path.join(OUT, "escena_1.png"), os.path.join(OUT, "miniatura.jpg"), t1, t2)
-    cred = "\n".join(f"- \"{c['title']}\" de {c.get('creator') or 'autor anónimo'} ({c['license'].upper()}), {c['foreign_landing_url']}" for c in creditos)
+    cred = ""  # el fondo es propio (sintetizado por el canal): no lleva créditos de terceros
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
         f"TÍTULO:\n{g['titulo']}\n\nDESCRIPCIÓN:\nUna historia tranquila para dormir, narrada con calma, en un mundo de videojuego inventado. "
         "Para gamers que quieren desconectarse y descansar. Sin anuncios durante el video.\n\nHistoria y personajes originales. "
-        "Imágenes creadas con IA.\n" + (f"\nSonido de fondo libre (dominio público):\n{cred}\n" if cred else "") +
+        "Imágenes creadas con IA.\n" + "\nSonido de fondo creado por el canal.\n" +
         "\n#HistoriaParaDormir #CuentosParaDormir #Gamer #SecretosGamer\n\nMARCA AL SUBIR: \"No, no es contenido creado para niños\" "
         "(está hecho para público gamer general).\n")
     for p in os.listdir(OUT):

@@ -134,7 +134,7 @@ def openverse(q, minimo, maximo):
     ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
 
 MUSICA = ("music", "song", "voice", "speech", "bird", "dog", "op.", "étude", "etude", "sonata", "piano", "symphony", "concerto",
-          "nocturne", "prelude", "waltz", "chopin", "bach", "mozart", "beethoven", "vivaldi", "orchestra", "choir", "sing")
+          "nocturne", "prelude", "waltz", "chopin", "bach", "mozart", "beethoven", "vivaldi", "orchestra", "choir", "sing", "firework", "explosion", "gun", "shot", "traffic", "crowd", "party")
 
 def commons(q):
     """Wikimedia Commons: solo CC0, dominio público o CC BY (con crédito en la descripción). Nunca SA, NC ni ND.
