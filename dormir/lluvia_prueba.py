@@ -152,7 +152,7 @@ def commons(q):
         if dur and dur < 60: continue
         t = pg.get("title", "").replace("File:", "")
         if any(p in t.lower() for p in MUSICA): continue
-        if clave and not any(w[:4] in t.lower() for w in clave): continue
+        if clave and not any(re.search(r"\b" + w[:4], t.lower()) for w in clave): continue
         ok.append({"id": "commons:" + str(pg.get("pageid")), "title": t, "creator": re.sub("<[^>]+>", "", (m.get("Artist") or {}).get("value") or "")[:80],
                    "license": "cc0" if "cc0" in lic else ("pdm" if libre else lic.upper()), "url": ii.get("url"),
                    "foreign_landing_url": ii.get("descriptionurl"), "duration": dur * 1000})
@@ -181,19 +181,59 @@ def guardar(a, ruta):
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", tmp, "-c:a", "aac", "-b:a", "160k", ruta])
     os.remove(tmp)
 
+def _filtro(x, lo, hi):
+    """Pasa-banda por FFT (sin librerías extra)."""
+    X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / 48000)
+    X[(f < lo) | (f > hi)] = 0; return np.fft.irfft(X, len(x)).astype(np.float32)
+
+def sintetico(tipo, seg=180):
+    """Sonidos hechos por nosotros (100 % propios, sin licencias): fuego de chimenea, viento suave y ronroneo de gato."""
+    n = 48000 * seg; rng = np.random.default_rng(seg + len(tipo)); t = np.arange(n) / 48000
+    if tipo == "fuego":
+        base = _filtro(np.cumsum(rng.standard_normal(n)).astype(np.float32), 30, 350)
+        base = base / (np.abs(base).max() + 1e-9) * (0.25 + 0.08 * np.sin(2 * np.pi * t / 9.0))
+        cr = np.zeros(n, np.float32)
+        for _ in range(int(seg * 7)):
+            i = rng.integers(0, n - 2000); L = int(rng.integers(40, 900)); amp = float(min(1.0, rng.lognormal(-2.2, 0.8)))
+            cr[i:i + L] += (rng.standard_normal(L) * np.exp(-np.arange(L) / (L / 4)) * amp).astype(np.float32)
+        cr = np.diff(cr, prepend=0).astype(np.float32)   # realza los agudos de cada chasquido sin "eco" del filtro
+        hiss = _filtro(rng.standard_normal(n).astype(np.float32), 3000, 9000) * 0.0015
+        a = base * 3.0 + cr * 0.5 + hiss
+    elif tipo == "viento":
+        a = _filtro(rng.standard_normal(n).astype(np.float32), 120, 900)
+        mod = 0.55 + 0.25 * np.sin(2 * np.pi * t / 17) + 0.15 * np.sin(2 * np.pi * t / 7.3 + 1) + 0.05 * np.sin(2 * np.pi * t / 3.1)
+        a = a / (np.abs(a).max() + 1e-9) * mod * 0.5
+    elif tipo == "ronroneo":
+        ruido = _filtro(rng.standard_normal(n).astype(np.float32), 40, 450)
+        pulso = (0.5 + 0.5 * np.sin(2 * np.pi * 26 * t)) ** 3          # ~26 golpes por segundo
+        resp = np.clip(np.sin(2 * np.pi * t / 3.4), 0, 1) * 0.9 + 0.25      # inhala y exhala cada ~3,4 s
+        a = ruido / (np.abs(ruido).max() + 1e-9) * pulso * resp * 0.8
+    else: raise ValueError(tipo)
+    a = a / (float(np.sqrt((a ** 2).mean())) + 1e-9) * 0.12      # volumen por energía, no por el pico más alto
+    a = (np.tanh(a * 2.2) / 2.2).astype(np.float32)               # recorta suave los chasquidos fuertes
+    return np.stack([a, np.roll(a, 240)], axis=1)   # estéreo leve
+
 def sonido():
     creditos, pistas = [], []
-    if SONIDOS:   # de la cola: una pista por búsqueda, solo CC0/dominio público de Wikimedia Commons
+    if SONIDOS:   # de la cola: una pista por búsqueda ("a|b" = alternativas; "sint:x" = sonido hecho por nosotros)
         for q in SONIDOS:
-            try:
-                for x in commons(q)[:8]:
-                    if any(x["id"] == c["id"] for c in creditos): continue
-                    try: a = sin_saltos(bajar_pista(x, f"p{len(pistas)}"))
-                    except Exception as e: print("Pista descartada:", str(e)[:80]); continue  # noqa: BLE001
-                    pistas.append(a); creditos.append({"id": x["id"], "titulo": x.get("title"), "autor": x.get("creator"), "licencia": x.get("license"),
-                                                        "fuente": x.get("foreign_landing_url"), "segundos": round(len(a) / 48000)})
-                    print("Pista (Commons):", q, "->", x.get("title"), x.get("license"), round(len(a) / 48000), "s"); break
-            except Exception as e: print("Commons falló con", q, str(e)[:100])  # noqa: BLE001
+            listo = False
+            for alt in q.split("|"):
+                if alt.startswith("sint:"):
+                    a = sin_saltos(sintetico(alt[5:])); pistas.append(a); listo = True
+                    creditos.append({"id": alt, "titulo": {"fuego": "Fuego de chimenea", "viento": "Viento suave", "ronroneo": "Ronroneo de gato"}.get(alt[5:], alt[5:]),
+                                     "autor": "creado por el canal", "licencia": "propio", "fuente": "sonido sintetizado", "segundos": round(len(a) / 48000)})
+                    print("Pista propia (sintetizada):", alt[5:]); break
+                try:
+                    for x in commons(alt)[:8]:
+                        if any(x["id"] == c["id"] for c in creditos): continue
+                        try: a = sin_saltos(bajar_pista(x, f"p{len(pistas)}"))
+                        except Exception as e: print("Pista descartada:", str(e)[:80]); continue  # noqa: BLE001
+                        pistas.append(a); creditos.append({"id": x["id"], "titulo": x.get("title"), "autor": x.get("creator"), "licencia": x.get("license"),
+                                                            "fuente": x.get("foreign_landing_url"), "segundos": round(len(a) / 48000)})
+                        print("Pista (Commons):", alt, "->", x.get("title"), x.get("license"), round(len(a) / 48000), "s"); listo = True; break
+                except Exception as e: print("Commons falló con", alt, str(e)[:100])  # noqa: BLE001
+                if listo: break
         if not pistas: sys.exit("Commons no dio sonido libre para " + ", ".join(SONIDOS))
         for i, a in enumerate(pistas): guardar(a, os.path.join(OUT, f"lluvia_{i + 1}.m4a"))
         json.dump(creditos, open(os.path.join(OUT, "creditos.json"), "w"), ensure_ascii=False, indent=1)
@@ -295,7 +335,8 @@ def main():
                                capture_output=True, text=True).stderr
             m = re.findall(r"M:\s*(-?[0-9.]+)", r); vals = [float(x) for x in m if float(x) > -70]
             print(f"Volumen desde {ini // 60} min: promedio {sum(vals) / max(len(vals), 1):.1f}, máximo {max(vals, default=0):.1f} (LUFS momentáneo)")
-    cred = "\n".join(f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
+    cred = "\n".join(f"- {c['titulo']}: creado por el canal" if c.get("licencia") == "propio" else
+                     f"- \"{c['titulo']}\" de {c['autor']} ({str(c['licencia']).upper()}), {c['fuente']}" for c in creditos)
     # Regla de títulos (19-dic, pedido del dueño: "un nombre que la gente los encuentre"): primero la frase que la gente
     # busca ("Lluvia Relajante para Dormir", "Sonido de Lluvia"), después el juego, y al final horas y "Sin Anuncios
     # Durante el Video" (lo usan los más vistos en español). Árabe: "أصوات المطر للنوم" + horas + "الأرق". Máx. ~100 letras.
