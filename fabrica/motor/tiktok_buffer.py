@@ -26,8 +26,12 @@ def usar(n):
 TEMA = os.environ.get("NTFY_TEMA", "")
 API = "https://api.buffer.com"; SUBIDAS = "https://uploads.buffer.com/uploads"
 REG = os.path.join(V, "tiktok.json")
-DEST = dict(p.split(":", 1) for p in os.environ.get("TIKTOK_DESTINOS", "nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7").split(",") if ":" in p)
-POR = int(os.environ.get("TIKTOK_POR_CORRIDA", "1") or 1)
+# 20-dic (el dueño: "el máximo posible en todos los canales y páginas"): TikTok es otra compañía, así que puede llevar los
+# reels de cualquier página de Meta; cada cuenta de TikTok recibe un grupo DISTINTO de páginas (nunca el mismo reel).
+DEST = dict(p.split(":", 1) for p in os.environ.get("TIKTOK_DESTINOS", "nivelpro:game.pass.ultimat64,gpultimate:game.pass.ultimat64,kratox:game.pass.ultimat64,"
+            "gamepassbogota:game.pass.ultimat7,nexseller:game.pass.ultimat7,mitienda:game.pass.ultimat7").split(",") if ":" in p)
+TT_HORAS = {"game.pass.ultimat64": "10:00,13:30,18:00,21:30", "game.pass.ultimat7": "11:00,15:00,19:00,22:30"}  # 4 al día, horas distintas
+POR = int(os.environ.get("TIKTOK_POR_CORRIDA", "4") or 4)
 
 def avisar(t, x):
     if TEMA: urllib.request.urlopen(urllib.request.Request(f"https://ntfy.sh/{TEMA}", x.encode(), {"Title": t8(t)}), timeout=30)
@@ -91,9 +95,10 @@ def publicar_yt(asset, texto, titulo, canal=None, cuando=None):
     if r.get("message"): raise SystemExit("Buffer no creó la publicación en YouTube: " + r["message"])
     return r["post"]["id"]
 
-def publicar_en(canal, asset, texto):
+def publicar_en(canal, asset, texto, cuando=None):
     q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
-    r = gql(q, {"i": {"channelId": canal, "text": texto[:2200], "mode": "shareNow", "schedulingType": "automatic",
+    hora = {"mode": "customScheduled", "dueAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(cuando))} if cuando else {"mode": "shareNow"}
+    r = gql(q, {"i": {"channelId": canal, "text": texto[:2200], **hora, "schedulingType": "automatic",
                       "needsApproval": False, "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1500}}}],
                       # contenido comercial de su propio negocio (venden Game Pass por WhatsApp): TikTok pide marcarlo como "Tu marca"
                       "metadata": {"tiktok": {"title": texto.split("\n")[0][:90], "isBrandOrganic": True, "isBrandedContent": False,
@@ -148,6 +153,8 @@ def publicar():
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
         if not usuario or hechos.get(usuario, 0) >= POR: continue
+        libres = huecos_yt(R, "tt_" + usuario)
+        if not libres: continue
         canal = next((c for c in tt if usuario.lower() in (c["name"] + " " + str(c.get("displayName"))).lower()), None)
         if not canal: print("Buffer no tiene conectado", usuario, "- queda esperando:", k); continue
         ft = os.path.join(V, base + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
@@ -156,10 +163,12 @@ def publicar():
             from variante import variante, texto_distinto  # 19-dic: la copia en la segunda cuenta va distinta
             archivo = traer(V, base)
             if esp: archivo, texto = variante(archivo, usuario), texto_distinto(texto, usuario)
-            pid = publicar_en(canal["id"], subir(org, archivo), texto)
+            hora_tt = libres[0]
+            pid = publicar_en(canal["id"], subir(org, archivo), texto, hora_tt)
         except SystemExit as e:
             print("No salió en TikTok", usuario, k, e); avisar("TikTok: no salió " + k, str(e)[:300]); continue
         R[k] = {"tiktok": usuario, "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+        R["_tt_" + k + "#tt_" + usuario] = {"hora": hora_tt}  # para no repetir esa hora en esa cuenta
         hechos[usuario] = hechos.get(usuario, 0) + 1
         print("ENVIADO A TIKTOK", k, "@" + usuario); avisar("Enviado a TikTok @" + usuario, f"El reel {k} se mandó a TikTok @{usuario} por Buffer.")
         json.dump(R, open(REG, "w"), indent=1)
@@ -171,10 +180,18 @@ APAGADAS = {x.strip() for x in os.environ.get("YOUTUBE_APAGADAS", "").split(",")
 
 # 20-dic (pedido del dueño: "Quisiera al menos 4 diarias en YouTube en diferentes horarios y diferentes videos"):
 # cada canal recibe hasta 4 Shorts distintos al día, programados en Buffer a estas horas de Colombia.
-YT_HORAS = [x.strip() for x in os.environ.get("YT_HORAS", "8:30,12:00,16:30,20:30").split(",") if x.strip()]
+# 20-dic: Buffer gratis deja 1 Short al día por canal (planes pagos: 15). Cada canal sale a SU hora (horas distintas entre
+# canales). Cuando un canal tenga más cuentas de Buffer o la API propia aprobada, se suben las horas en YT_HORAS_<canal>.
+YT_HORAS_DEF = {"yt_gamer": "16:30", "yt_es": "12:00", "yt_gta6secrets": "20:30", "yt_gta6de": "8:30", "yt_gta6ar": "11:00"}
+
+def horas_de(clave):
+    if clave.startswith("tt_"): return [x.strip() for x in TT_HORAS.get(clave[3:], "13:00,20:30").split(",")]
+    h = os.environ.get("YT_HORAS_" + clave.upper()) or YT_HORAS_DEF.get(clave, "12:00")
+    return [x.strip() for x in h.split(",") if x.strip()]
 
 def huecos_yt(R, clave):
     """Horas libres de este canal en las próximas 24 h (no repite una hora ya programada)."""
+    YT_HORAS = horas_de(clave)
     ahora = time.time(); tomadas = {round(v.get("hora", 0) / 600) for k, v in R.items() if k.endswith("#" + clave) and isinstance(v, dict)}
     libres = []
     for dia in (0, 1):
@@ -217,7 +234,9 @@ def rutas_yt(E, R, futuro):
                 from variante import variante, texto_distinto; archivo, texto = variante(archivo, "yt_gamer"), texto_distinto(texto, "yt_gamer")
             hora = libres.pop(0)
             try: pid = publicar_yt(subir(org, archivo), texto, (texto.split("\n")[0] or k).strip(), canal, hora)
-            except SystemExit as e: print("No salió en YouTube", clave, k, e); avisar("YouTube: no salió " + k, str(e)[:300]); break
+            except SystemExit as e:
+                if "maximum number of posts" in str(e): print("Buffer ya tiene el Short del día en", nombre or clave); break
+                print("No salió en YouTube", clave, k, e); avisar("YouTube: no salió " + k, str(e)[:300]); break
             R[k + "#" + clave] = {"youtube": nombre or "Secretos Gamer", "buffer": pid, "hora": hora, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
             json.dump(R, open(REG, "w"), indent=1); print("PROGRAMADO EN YOUTUBE", nombre or "Secretos Gamer", k, time.strftime("%d %H:%M Colombia", time.gmtime(hora - 5 * 3600)))
     usar(0)

@@ -1,0 +1,57 @@
+name: Linea de videos largos (taller)
+# 20-dic (el dueño: "Sí, las dos líneas"): lunes, miércoles y viernes a las 10:15 am Colombia (no choca con las tandas
+# de reels ni con la publicación) arma 1 recopilación con narración propia entre partes y la deja en la Release privada
+# "largos-cola" de la fábrica. NO publica: la sube en privado el trabajador "YouTube largos" cuando la conexión esté.
+on:
+  schedule:
+    - cron: "15 15 * * 1,3,5"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: taller-largos
+jobs:
+  largo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Código público (este repo)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with: { path: codigo }
+      - name: Datos privados de la fábrica
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with:
+          repository: skarta522-collab/fabrica-reels
+          token: ${{ secrets.FABRICA_LLAVE }}
+          path: f
+      - name: Herramientas gratis
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
+          pip install -q edge-tts pillow numpy > /dev/null 2>&1
+      - name: Armar el largo
+        id: largo
+        working-directory: f
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GH_TOKEN: ${{ secrets.FABRICA_LLAVE }}
+          FABRICA_REPO: skarta522-collab/fabrica-reels
+        run: |
+          cp ../codigo/fabrica/motor/*.py motor/
+          git fetch -q --depth 1 origin videos && git worktree add -q v FETCH_HEAD
+          set +e; python3 motor/linea_largos.py v > /tmp/largo.txt 2>&1; st=$?; set -e
+          grep -aE "^(LARGO LISTO|Todavía|Muy pocas|Bajé)" /tmp/largo.txt | cut -c1-140 || true
+          echo "Terminó con código $st."; exit $st
+      - name: Guardar en la Release privada y anotar
+        if: steps.largo.outputs.largo != ''
+        working-directory: f
+        env:
+          GH_TOKEN: ${{ secrets.FABRICA_LLAVE }}
+        run: |
+          n="${{ steps.largo.outputs.largo }}"; R=skarta522-collab/fabrica-reels
+          gh release view largos-cola -R $R > /dev/null 2>&1 || gh release create largos-cola -R $R --title "Videos largos en cola" --notes "Listos para subir en privado a YouTube." --latest=false
+          gh release upload largos-cola -R $R largo/$n.mp4 largo/${n}_titulo.txt largo/${n}_canal.txt --clobber
+          git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
+          git checkout -q -- motor; git add temas/largos_usados.json && git commit -qm "[skip ci] Línea de largos: $n" || exit 0
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 20; done

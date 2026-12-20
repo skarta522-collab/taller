@@ -287,10 +287,53 @@ def main():
     clips = [[src, T["gancho"], round(hook, 3)]] + fill(hook, rev, B[2] * 4, T["recorrido"]) + \
             fill(rev, close, 1.714, T["revelacion"]) + fill(close, princ, 3.43, T["final"])
 
+    # 20-dic (prueba aprobada por el dueño): "imágenes animadas": el fondo son ilustraciones nuevas que se mueven
+    # (zoom que entra o sale, paneo a un lado) y cambian en la palabra que dice la voz. Sin tráiler.
+    if C.get("animado"):
+        A = []
+        for x in C["animado"]:
+            try: A.append((max(0.0, wt(x["palabra"]) - 0.15), x["img"] if os.path.isabs(x["img"]) else os.path.join(RAIZ, x["img"])))
+            except SystemExit: pass
+        A.sort()
+        if not A: sys.exit("Reel animado sin ilustraciones")
+        A[0] = (0.0, A[0][1])
+        largo = princ + 5.0; partes_anim = []
+        for i, (a, img) in enumerate(A):
+            b = A[i + 1][0] if i + 1 < len(A) else largo
+            d = max(0.6, b - a); fr = int(d * 30) + 1
+            mov = ["z='min(zoom+0.0016,1.3)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+                   "z='if(eq(on,0),1.3,max(zoom-0.0016,1.0))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+                   "z=1.2:x='(iw-iw/zoom)*on/%d':y='ih/2-(ih/zoom/2)'" % fr,
+                   "z=1.2:x='(iw-iw/zoom)*(1-on/%d)':y='ih/2-(ih/zoom/2)'" % fr][i % 4]
+            fn = f"anim{i}.mp4"
+            prof = img.rsplit(".", 1)[0] + "_prof.png"
+            wan = os.path.join(RAIZ, C["wan"]) if i == 0 and C.get("wan") else ""
+            if wan and os.path.exists(wan):  # 20-dic: clip de IA (Wan) en la escena del gancho, luego sigue la imagen con 3D
+                try:
+                    dw = min(d, dur(wan))
+                    run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", wan, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{dw:.3f}",
+                         "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast",
+                         "-c:a", "aac", "-shortest", "wan0.mp4"])
+                    partes_anim.append("wan0.mp4"); d -= dw; fr = int(d * 30) + 1
+                    if d < 0.4: continue
+                except Exception as e: print("Clip Wan no se pudo usar:", str(e)[:80])  # noqa: BLE001
+            if os.path.exists(prof):  # 20-dic: movimiento de cámara 3D con la profundidad (parece video)
+                try:
+                    run(["python3", os.path.join(RAIZ, "motor", "paralaje.py"), img, prof, f"{d:.3f}", fn, str(i)])
+                    partes_anim.append(fn); continue
+                except Exception as e: print("Paralaje falló, uso zoom:", str(e)[:80])  # noqa: BLE001
+            run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", img, "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                 "-t", f"{d:.3f}", "-vf", f"scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440,zoompan={mov}:d={fr}:s=1280x720:fps=30,"
+                 "eq=saturation=1.15:contrast=1.05,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", "-shortest", fn])
+            partes_anim.append(fn)
+        open("anim.txt", "w").write("".join(f"file '{p}'\n" for p in partes_anim))
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", "anim.txt", "-c", "copy", "animado.mp4"])
+        clips = [["animado.mp4", 0, round(princ, 3)]]; fin_bg = ["animado.mp4", max(0.0, dur("animado.mp4") - 4.6)]
+        print("Reel animado:", len(partes_anim), "escenas propias con movimiento")
     # 20-dic (pedido del dueño: "No quiero videos de fondo repetidos. A menos que sean pedacitos muy pequeños."):
     # las tomas de fondo se reparten entre todos los videos del juego y no repiten lo de los reels recientes.
     # Cada idioma lleva su propia cuenta (son canales distintos). Si no queda video libre: rechazado.
-    if not C.get("momentos"):
+    if not C.get("momentos") and not C.get("animado"):
         import fondos
         fuentes = fondos.traer_fuentes(C, src, bajar_video)
         if fuentes:

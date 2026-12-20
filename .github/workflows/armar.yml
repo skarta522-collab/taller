@@ -5,7 +5,7 @@ name: Armar (pieza que usan las corridas diarias)
 on:
   workflow_call:
     inputs:
-      trabajo: { type: string, required: true }    # despensa | piloto | kratox | errocode
+      trabajo: { type: string, required: true }    # despensa | piloto | kratox | errocode | escenas
       cantidad: { type: string, required: true }
 permissions:
   contents: read
@@ -34,7 +34,8 @@ jobs:
       - name: Herramientas gratis
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
-          pip install -q edge-tts yt-dlp pillow > /dev/null 2>&1
+          pip install -q edge-tts yt-dlp pillow numpy > /dev/null 2>&1
+          if [ "${{ inputs.trabajo }}" = escenas ]; then pip install -q torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1; pip install -q transformers > /dev/null 2>&1; fi
           mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
       - name: Poner el código público sobre los datos privados
         run: cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/
@@ -62,11 +63,12 @@ jobs:
             piloto) cmd="env REELS_POR_DIA=$N python3 motor/piloto.py" ;;
             kratox) cmd="env REELS_POR_DIA=$N python3 motor/kratox_diario.py" ;;
             errocode) cmd="python3 motor/errocode_reel.py $N" ;;
+            escenas) cmd="python3 motor/escenas.py despensa $N" ;;
             *) echo "Trabajo desconocido"; exit 1 ;;
           esac
           set +e; GITHUB_OUTPUT=/tmp/salida_paso.txt $cmd > /tmp/registro_taller_$TRABAJO.txt 2>&1; st=$?; set -e
           echo "Resumen:"
-          grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló)" /tmp/registro_taller_$TRABAJO.txt \
+          grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ESCENAS|Escenas hechas|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló)" /tmp/registro_taller_$TRABAJO.txt \
             | sed -E 's#/home/runner/[^ ]*/##g; s/[0-9]{3} [0-9]{3} [0-9]{4}/[número]/g' | cut -c1-140 || true
           cat /tmp/salida_paso.txt >> "$GITHUB_OUTPUT" 2>/dev/null || true
           echo "Terminó con código $st."
@@ -95,6 +97,7 @@ jobs:
           [ -n "$claves" ] && GH_TOKEN="$LLAVE" FABRICA_REPO=skarta522-collab/fabrica-reels python3 motor/guardar_video.py /tmp/v $claves
           if [ -n "$claves" ]; then msg="Reels del taller: $claves"
           elif [ "${{ inputs.trabajo }}" = despensa ] && [ "${{ steps.reel.outcome }}" = success ] && [ "${{ steps.reel.outputs.guiones }}" != "0" ]; then echo "Despensa lista."; exit 0
+          elif [ "${{ inputs.trabajo }}" = escenas ] && [ "${{ steps.reel.outcome }}" = success ]; then echo "Escenas listas."; exit 0
           else msg="Falla del taller: ${{ inputs.trabajo }}"; fi
           git fetch -q --depth 1 origin videos && git checkout -qf -B videos FETCH_HEAD
           cp /tmp/v/* . && git add $(cd /tmp/v && ls) && git commit -qm "$msg" --allow-empty

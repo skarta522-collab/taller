@@ -73,7 +73,7 @@ jobs:
       - name: Herramientas gratis
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
-          pip install -q edge-tts yt-dlp pillow > /dev/null 2>&1
+          pip install -q edge-tts yt-dlp pillow numpy > /dev/null 2>&1
           mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
           echo "Herramientas listas."
       - name: Poner el código público sobre los datos privados

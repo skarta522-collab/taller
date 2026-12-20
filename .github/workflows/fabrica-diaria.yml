@@ -41,8 +41,14 @@ jobs:
     uses: ./.github/workflows/armar.yml
     with: { trabajo: despensa, cantidad: "8" }
     secrets: inherit
-  piloto:
+  escenas:  # 20-dic: escenas propias con movimiento 3D para la mitad de los guiones (fondo que no se repite)
     needs: [revisar, despensa]
+    if: always() && needs.revisar.outputs.hacer == 'si'
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: escenas, cantidad: "4" }
+    secrets: inherit
+  piloto:
+    needs: [revisar, escenas]
     if: always() && needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: piloto, cantidad: "6" }

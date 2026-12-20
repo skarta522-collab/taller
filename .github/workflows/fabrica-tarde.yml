@@ -38,9 +38,15 @@ jobs:
             if [ "$n" -gt 0 ]; then hacer=no; echo "La tanda de hoy ya arrancó: no hago nada."; else echo "La tanda de hoy no arrancó: la lanzo ahora."; fi
           fi
           echo "hacer=$hacer" >> "$GITHUB_OUTPUT"
-  piloto:
+  escenas:  # 20-dic: escenas propias con movimiento 3D (fondo que no se repite)
     needs: revisar
     if: needs.revisar.outputs.hacer == 'si'
+    uses: ./.github/workflows/armar.yml
+    with: { trabajo: escenas, cantidad: "2" }
+    secrets: inherit
+  piloto:
+    needs: [revisar, escenas]
+    if: always() && needs.revisar.outputs.hacer == 'si'
     uses: ./.github/workflows/armar.yml
     with: { trabajo: piloto, cantidad: "3" }
     secrets: inherit

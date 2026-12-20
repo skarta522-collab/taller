@@ -65,6 +65,10 @@ def cumple_metodo(g, cierre):
         i = texto.lower().find(x.lower().strip(" .,!¿?"))
         if i < 0: return "un giro no está en el guion"
         pos.append(len(palabras(texto[:i])))
+    if not pos:  # 20-dic: las IA de respaldo a veces no devuelven "giros": se revisa por frases (una frase nueva cada 15 s)
+        pos = [len(palabras(texto[:m.start()])) for m in re.finditer(r"(?<=[.!?…])\s+", texto)]
+        pos = [p for p in pos if 0 < p < W.index("Mira")]
+        if len(pos) < 3: return "faltan giros (algo nuevo cada 10-15 s)"
     if len(pos) < 2: return "faltan giros (algo nuevo cada 10-15 s)"
     if pos != sorted(pos): return "los giros no van en orden"
     marcas = [0] + pos + [W.index("Mira")]
@@ -412,6 +416,8 @@ def foto_wiki(wiki, buscar):
             if u and not re.search(r"\.(svg|gif)(/|\?|$)", u, re.I): return u, r["title"]
     return None
 
+_IMG_SIN_CUPO = set()
+
 def crear_imagen(descripcion, juego, tipo, destino, referencia=None, texto_libre=None):
     """17-dic (el dueño: "tienes Gemini para crear lo que no aparezca"): recrea la cosa con Gemini, solo con el plan gratis.
     Un lugar se recrea como vista ilustrativa, nunca como mapa. True si quedó la imagen."""
@@ -433,7 +439,7 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None, texto_libre
                                    "(new angle and composition, do not copy it). " + texto}]
         except Exception as e: print("Referencia no bajó:", str(e)[:60])  # noqa: BLE001
     for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip())):
-        if not k or k in _LLAVES_MALAS: continue
+        if not k or k in _LLAVES_MALAS or k in _IMG_SIN_CUPO: continue
         try:
             lista = _web_llave("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", k).get("models", [])
         except Exception as e: print("Sin lista de modelos de imagen (llave", n, "):", str(e)[:80]); continue  # noqa: BLE001
@@ -444,7 +450,9 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None, texto_libre
             try:
                 r = _web_llave(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent", k, cuerpo)
             except urllib.error.HTTPError as e:
-                print("Gemini no creó la imagen (", modelo, "llave", n, "):", e.code, re.sub(r"\s+", " ", e.read().decode(errors="ignore"))[:140]); continue
+                print("Gemini no creó la imagen (", modelo, "llave", n, "):", e.code, re.sub(r"\s+", " ", e.read().decode(errors="ignore"))[:140])
+                if e.code in (429, 403): _IMG_SIN_CUPO.add(k); break  # 20-dic: sin cupo de imágenes: no insistir en esta corrida
+                continue
             except Exception as e: print("Gemini no creó la imagen:", str(e)[:80]); continue  # noqa: BLE001
             for parte in (r.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
                 if parte.get("inlineData", {}).get("data"):
@@ -899,6 +907,7 @@ def uno(pagina="nivelpro"):
     if r.returncode != 0:  # no se pudo (video caído, etc.): se aparta para no trabarse
         shutil.move(f, os.path.join(HECHOS, C["clave"] + ".fallo.json")); print("FALLO", C["clave"]); return ""
     shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
+    shutil.rmtree(os.path.join(RAIZ, "reels", "escenas", C["clave"]), ignore_errors=True)  # 20-dic: escenas ya usadas
     pub = ordenar_pie(C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes."), C.get("texto", ""))
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
