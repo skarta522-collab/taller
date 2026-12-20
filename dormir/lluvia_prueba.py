@@ -133,21 +133,30 @@ def openverse(q, minimo, maximo):
           and not any(p in (x.get("title") or "").lower() for p in ("music", "song", "voice", "speech", "talk", "bird", "dog", "car horn"))]
     ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
 
+MUSICA = ("music", "song", "voice", "speech", "bird", "dog", "op.", "étude", "etude", "sonata", "piano", "symphony", "concerto",
+          "nocturne", "prelude", "waltz", "chopin", "bach", "mozart", "beethoven", "vivaldi", "orchestra", "choir", "sing")
+
 def commons(q):
-    """Respaldo: Wikimedia Commons, solo audios marcados CC0 o dominio público."""
+    """Wikimedia Commons: solo CC0, dominio público o CC BY (con crédito en la descripción). Nunca SA, NC ni ND.
+    El título debe tener la palabra principal buscada (fire, rain, wind, purr...) y nada que suene a música o voz."""
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search",
-          "gsrsearch": q + " filetype:audio", "gsrnamespace": 6, "gsrlimit": 40, "prop": "imageinfo", "iiprop": "url|extmetadata|size"})
+          "gsrsearch": q + " filetype:audio", "gsrnamespace": 6, "gsrlimit": 50, "prop": "imageinfo", "iiprop": "url|extmetadata|size"})
     r = leer_json(url); ok = []
+    clave = [w for w in re.findall(r"[a-z]+", q.lower()) if w not in ("on", "of", "the", "for", "light", "heavy", "distant", "sound", "sounds", "winter")]
     for pg in (r.get("query") or {}).get("pages", {}).values():
         ii = (pg.get("imageinfo") or [{}])[0]; m = ii.get("extmetadata") or {}
-        lic = ((m.get("LicenseShortName") or {}).get("value") or "").lower(); dur = float(ii.get("duration") or 0)
-        if not ("cc0" in lic or "public domain" in lic or lic == "pd"): continue
+        lic = ((m.get("LicenseShortName") or {}).get("value") or "").lower().replace("-", " "); dur = float(ii.get("duration") or 0)
+        libre = "cc0" in lic or "public domain" in lic or lic == "pd"
+        cc_by = lic.startswith("cc by") and not any(x in lic for x in (" sa", " nc", " nd"))
+        if not (libre or cc_by): continue
         if dur and dur < 60: continue
         t = pg.get("title", "").replace("File:", "")
-        if any(p in t.lower() for p in ("music", "song", "voice", "speech", "bird", "dog")): continue
+        if any(p in t.lower() for p in MUSICA): continue
+        if clave and not any(w[:4] in t.lower() for w in clave): continue
         ok.append({"id": "commons:" + str(pg.get("pageid")), "title": t, "creator": re.sub("<[^>]+>", "", (m.get("Artist") or {}).get("value") or "")[:80],
-                   "license": "cc0" if "cc0" in lic else "pdm", "url": ii.get("url"), "foreign_landing_url": ii.get("descriptionurl"), "duration": dur * 1000})
-    ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
+                   "license": "cc0" if "cc0" in lic else ("pdm" if libre else lic.upper()), "url": ii.get("url"),
+                   "foreign_landing_url": ii.get("descriptionurl"), "duration": dur * 1000})
+    ok.sort(key=lambda x: (0 if x["license"] in ("cc0", "pdm") else 1, -(x.get("duration") or 0))); return ok
 
 def bajar_pista(x, nombre):
     ext = os.path.splitext(x["url"].split("?")[0])[1].lower(); crudo = os.path.join(OUT, "_" + nombre + ext)
@@ -293,7 +302,7 @@ def main():
     if ITEM:
         open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
             f"CANAL: {ITEM['canal']}\n\nTÍTULO:\n{ITEM['titulo']}\n\nDESCRIPCIÓN:\n{ITEM['descripcion']}\n\n"
-            "Imagen creada con IA. No es material oficial de ningún juego.\n\nSonido libre (dominio público):\n" + cred +
+            "Imagen creada con IA. No es material oficial de ningún juego.\n\nSonidos libres (dominio público o CC BY, con su crédito):\n" + cred +
             f"\n\n{ITEM.get('etiquetas', '')}\n\nMARCA AL SUBIR: No es contenido creado para niños. Visibilidad: Privado.\n")
         print("Listo:", sorted(os.listdir(OUT))); return
     open(os.path.join(OUT, "titulo_y_descripcion.txt"), "w").write(
