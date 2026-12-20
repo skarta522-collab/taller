@@ -93,6 +93,10 @@ def traer_fuentes(C, principal, bajar):
             nj = norm(juego.replace("VI", "vi"))
             propios = ["rama:clips-xbox/" + c["archivo"] for c in idx if norm(c.get("juego")) and (nj <= norm(c.get("juego")) or norm(c.get("juego")) <= nj)]
         except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
+    # 20-dic: los juegos de editoras con reglas de uso (Microsoft, EA, Ubisoft, Nintendo, Capcom, Epic, Riot...) no dejan
+    # uso comercial: sus clips propios no van en páginas que venden (Game Pass, Kratox, tiendas); sí en los canales de trucos.
+    VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
+    if C.get("pagina") in VENDEN and juego != GTA: propios = []
     urls = propios + urls
     if juego:
         try:
@@ -100,6 +104,7 @@ def traer_fuentes(C, principal, bajar):
             urls += temas_auto.videos_xbox_todos(juego) or []
             urls += temas_auto.videos_steam_todos(juego)  # 20-dic: todos los tráilers oficiales de Steam
         except Exception as e: print("Fondos: las tiendas no dieron más tráilers:", str(e)[:80])  # noqa: BLE001
+    urls += relleno()  # 20-dic: videos libres de Pexels y Pixabay, solo de relleno cuando no queda video del juego
     vistos = {o[0] for o in out}; n = 0
     for u in urls:
         if fid(u) in vistos or n >= int(os.environ.get("FONDOS_MAX", "8")): continue
@@ -111,6 +116,32 @@ def traer_fuentes(C, principal, bajar):
             out.append((fid(u), f, partes(f, d, u.startswith("rama:")))); n += 1
         except BaseException as e: print("Fondos: no bajó", fid(u)[-60:], str(e)[:80])  # noqa: BLE001
     print("Fondos disponibles:", [(o[0][-40:], round(sum(b - a for a, b in o[2]))) for o in out])
+    return out
+
+
+def relleno():
+    """Pexels y Pixabay (gratis con llave PEXELS_API_KEY / PIXABAY_API_KEY): gente jugando, controles, pantallas.
+    Nunca son la imagen del truco: solo se usan si ya no queda video libre del juego."""
+    import urllib.parse, urllib.request
+    q = random.choice(["gamer playing video games", "game controller", "esports", "gaming setup neon"])
+    out = []
+    k = os.environ.get("PEXELS_API_KEY", "").strip()
+    if k:
+        try:
+            r = json.load(urllib.request.urlopen(urllib.request.Request("https://api.pexels.com/videos/search?" + urllib.parse.urlencode(
+                {"query": q, "per_page": 5, "orientation": "landscape"}), headers={"Authorization": k}), timeout=30))
+            for v in r.get("videos", [])[:2]:
+                f = sorted([x for x in v.get("video_files", []) if (x.get("height") or 0) <= 1080], key=lambda x: -(x.get("height") or 0))
+                if f: out.append(f[0]["link"])
+        except Exception as e: print("Pexels no respondió:", str(e)[:60])  # noqa: BLE001
+    k = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if k:
+        try:
+            r = json.load(urllib.request.urlopen("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": k, "q": q, "per_page": 5}), timeout=30))
+            for v in r.get("hits", [])[:2]:
+                u = (v.get("videos", {}).get("medium") or {}).get("url")
+                if u: out.append(u)
+        except Exception as e: print("Pixabay no respondió:", str(e)[:60])  # noqa: BLE001
     return out
 
 
@@ -135,7 +166,8 @@ def elegir(C, clips, fuentes, clave):
     for _src, _s0, L in clips:
         mejor = None
         orden = list(range(len(fuentes))); rnd.shuffle(orden)
-        orden.sort(key=lambda i: (sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith("rama:") else 1))  # turna fuentes; sus clips primero
+        stock = lambda i: 1 if ("pexels" in fuentes[i][0] or "pixabay" in fuentes[i][0]) else 0  # relleno: al final
+        orden.sort(key=lambda i: (stock(i), sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith("rama:") else 1))  # sus clips primero
         for i in orden:
             fid_, f, tramos = fuentes[i]
             cand = []

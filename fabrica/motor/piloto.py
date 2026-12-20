@@ -932,6 +932,14 @@ def uno(pagina="nivelpro"):
         pub += "\nCréditos de video: " + "; ".join(x for x in open(fc).read().split("\n") if x.strip()) + "."
     jt = (C.get("juego") or C.get("serie") or C.get("clave", "")).lower()
     if "minecraft" in jt: pub += "\nNOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT."
+    AVISOS = [  # 20-dic: aviso que pide cada editora en su política de contenido de fans
+        (("halo", "forza", "gears", "starfield", "sea of thieves", "fable", "age of empires", "flight simulator", "state of decay", "avowed"),
+         "Contenido creado bajo las Game Content Usage Rules de Microsoft; no está respaldado ni afiliado a Microsoft."),
+        (("league of legends", "valorant", "teamfight"), "No está respaldado por Riot Games y no refleja sus opiniones. Riot Games y sus propiedades son marcas de Riot Games, Inc."),
+        (("cyberpunk", "witcher"), "Contenido no oficial de fans; no está respaldado por CD PROJEKT RED."),
+    ]
+    for claves_j, aviso in AVISOS:
+        if any(x in jt for x in claves_j): pub += "\n" + aviso
     if "fortnite" in jt: pub += ("\nPortions of the materials used are trademarks and/or copyrighted works of Epic Games, Inc. All rights reserved by Epic. "
                                  "This material is not official and is not endorsed by Epic.")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
