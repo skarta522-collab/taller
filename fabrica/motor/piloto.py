@@ -412,7 +412,7 @@ def foto_wiki(wiki, buscar):
             if u and not re.search(r"\.(svg|gif)(/|\?|$)", u, re.I): return u, r["title"]
     return None
 
-def crear_imagen(descripcion, juego, tipo, destino, referencia=None):
+def crear_imagen(descripcion, juego, tipo, destino, referencia=None, texto_libre=None):
     """17-dic (el dueño: "tienes Gemini para crear lo que no aparezca"): recrea la cosa con Gemini, solo con el plan gratis.
     Un lugar se recrea como vista ilustrativa, nunca como mapa. True si quedó la imagen."""
     import base64
@@ -420,6 +420,7 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None):
     texto = (f"An illustrative in-game style scene of {descripcion} from the video game {juego}. Not a map, no arrows, no text."
              if lugar else f"A high quality in-game style picture of {descripcion} from the video game {juego}, centered, clear background.")
     texto += " No text, no letters, no logos, no watermark."
+    if texto_libre: texto = texto_libre
     partes = [{"text": texto}]
     if referencia:  # la foto de la wiki solo como referencia de cómo se ve: la imagen que sale es nueva
         try:
@@ -450,6 +451,29 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None):
                     os.makedirs(os.path.dirname(destino), exist_ok=True)
                     open(destino, "wb").write(base64.b64decode(parte["inlineData"]["data"])); print("Imagen recreada con", modelo); return True
     return imagen_cloudflare(texto, destino)
+
+ANIMADO = """Este es el guion de un reel del videojuego "JUEGO":
+GUION
+Divide el guion en 6 a 8 momentos seguidos. Para cada momento escribe una ilustración NUEVA estilo animación (como un
+cuadro de una serie animada o un cómic cinematográfico, colores vivos, mucha acción), que muestre lo que dice la voz en ese
+momento (el lugar, el objeto, el carro, el dinero, el peligro). Nunca personajes reales ni logos.
+Devuelve SOLO JSON {"momentos": [{"palabra": "UNA palabra exacta del guion donde empieza el momento",
+ "dibujo": "descripción en inglés de la ilustración, 1 o 2 frases"}]}"""
+
+def imagenes_animadas(C, juego):
+    """20-dic (prueba aprobada por el dueño): reel de "imágenes animadas" gratis. Gemini o Cloudflare crean ilustraciones
+    nuevas de cada momento del guion; hacer_reel.py las anima con zoom, paneo y cortes. No usa tráilers ni gasta créditos."""
+    e = gemini(ANIMADO.replace("JUEGO", juego).replace("GUION", C["texto"]))
+    W = palabras(C["texto"]); out = []
+    carpeta = os.path.join(RAIZ, "trabajo", "animado", C["clave"])
+    for i, m in enumerate((e or {}).get("momentos", [])[:8]):
+        if m.get("palabra") not in W or not m.get("dibujo"): continue
+        destino = os.path.join(carpeta, f"a{i}.png")
+        texto = ("Cinematic animated cartoon illustration, vivid colors, dynamic action, wide 16:9 composition, inspired by the world of "
+                 f"the video game {juego}: {m['dibujo']} No text, no letters, no logos, no watermark, no real people.")
+        if crear_imagen(m["dibujo"], juego, "animado", destino, texto_libre=texto): out.append({"palabra": m["palabra"], "img": destino})
+    print("Imágenes animadas creadas:", len(out))
+    return out if len(out) >= 4 else None
 
 def imagen_cloudflare(texto, destino):
     """19-dic: respaldo de imágenes con Cloudflare Workers AI (FLUX, plan gratis: unos 10.000 "neurons" al día; en el plan
@@ -744,6 +768,12 @@ def guion_desde_tema(pagina="nivelpro"):
             C["experimento"] = exp
             if exp == "musica_suspenso": C["musica"] = "suspenso"
             if exp == "musica_libre": C["musica"] = "libre"
+        if os.environ.get("FORZAR_ANIMADO") == "si":  # 20-dic: prueba de reels con imágenes animadas (gratis)
+            try:
+                anim = imagenes_animadas(C, t["juego"])
+                if anim: C["animado"] = anim; C["escenas"] = []; C.pop("imagenes", None)
+                else: print("No salieron suficientes imágenes animadas para", t["clave"]); continue
+            except Exception as e: print("Imágenes animadas falló:", str(e)[:120]); continue  # noqa: BLE001
         os.makedirs(COLA, exist_ok=True)
         f = os.path.join(COLA, "zz_" + t["clave"] + ".json")
         C["ia"] = _IA_ULTIMA[0] or "guardado"  # 19-dic: qué IA lo escribió (el medidor compara cuál rinde más)
@@ -1020,7 +1050,7 @@ def main():
             sys.path.insert(0, os.path.join(RAIZ, "motor")); import noticias, temas_auto
             noticias.escribir(gemini, PAGINAS, temas_auto.video_de, int(os.environ.get("NOTICIAS_POR_CORRIDA", "1")))
         except Exception as e: print("Noticias saltadas:", str(e)[:120])  # noqa: BLE001
-    try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "3")))
+    try: traducir_hechos(int(os.environ.get("TRADUCIR_POR_CORRIDA", "6")))
     except Exception as e: print("Traducción saltada:", str(e)[:120])  # noqa: BLE001
     if len(sys.argv) > 1 and sys.argv[1] == "despensa":
         return despensa(int(sys.argv[2]) if len(sys.argv) > 2 else 8)

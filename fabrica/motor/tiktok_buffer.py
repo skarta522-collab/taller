@@ -80,9 +80,11 @@ def canal_yt_es():
             return org, c["id"]
     return org, None
 
-def publicar_yt(asset, texto, titulo, canal=None):
+def publicar_yt(asset, texto, titulo, canal=None, cuando=None):
+    """cuando = segundos (UTC) para programarlo en Buffer a esa hora; None = ya."""
     q = """mutation($i: CreatePostInput!){ createPost(input:$i){ ... on PostActionSuccess { post { id } } ... on MutationError { message } } }"""
-    r = gql(q, {"i": {"channelId": canal or YT_CANAL, "text": texto[:4900], "mode": "shareNow", "schedulingType": "automatic",
+    hora = {"mode": "customScheduled", "dueAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(cuando))} if cuando else {"mode": "shareNow"}
+    r = gql(q, {"i": {"channelId": canal or YT_CANAL, "text": texto[:4900], **hora, "schedulingType": "automatic",
                       "needsApproval": False, "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1500}}}],
                       "metadata": {"youtube": {"title": titulo[:95], "categoryId": "20", "privacy": "public", "madeForKids": False,
                                                "notifySubscribers": True, "embeddable": True, "license": "youtube", "isAiGenerated": True}}}})["createPost"]
@@ -167,6 +169,22 @@ def publicar():
 IDIOMAS_YT = {"gta6secrets": (0, "GTA 6 Secrets"), "gta6de": (1, "GTA 6 Geheimnisse"), "gta6ar": (1, "أسرار GTA 6")}
 APAGADAS = {x.strip() for x in os.environ.get("YOUTUBE_APAGADAS", "").split(",") if x.strip()}  # p. ej. "yt_gamer,yt_gta6ar"
 
+# 20-dic (pedido del dueño: "Quisiera al menos 4 diarias en YouTube en diferentes horarios y diferentes videos"):
+# cada canal recibe hasta 4 Shorts distintos al día, programados en Buffer a estas horas de Colombia.
+YT_HORAS = [x.strip() for x in os.environ.get("YT_HORAS", "8:30,12:00,16:30,20:30").split(",") if x.strip()]
+
+def huecos_yt(R, clave):
+    """Horas libres de este canal en las próximas 24 h (no repite una hora ya programada)."""
+    ahora = time.time(); tomadas = {round(v.get("hora", 0) / 600) for k, v in R.items() if k.endswith("#" + clave) and isinstance(v, dict)}
+    libres = []
+    for dia in (0, 1):
+        base = time.gmtime(ahora - 5 * 3600 + dia * 86400)  # fecha en Colombia
+        for h in YT_HORAS:
+            hh, mm = map(int, h.split(":"))
+            t = time.mktime((base.tm_year, base.tm_mon, base.tm_mday, hh, mm, 0, 0, 0, 0)) - time.timezone + 5 * 3600  # hora Colombia -> UTC
+            if ahora + 1200 < t < ahora + 86400 and round(t / 600) not in tomadas: libres.append(t)
+    return sorted(libres)
+
 def rutas_yt(E, R, futuro):
     """19-dic: un Short por canal y por corrida. Cada canal recibe solo lo suyo:
     Secretos de GTA 6 = trucos de GTA 6 en español; Secretos Gamer = todos los juegos en español;
@@ -189,16 +207,19 @@ def rutas_yt(E, R, futuro):
         canal = next((c["id"] for c in ch if str(c.get("service")).lower() == "youtube" and (nombre is None or nombre.strip().lower() in
                       (str(c.get("displayName") or "").strip().lower(), str(c.get("name") or "").strip().lower()))), None)
         if not canal: print("No encontré el canal", nombre or "de YouTube", "en la cuenta", n + 1, "de Buffer"); continue
-        for k in publ:
+        libres = huecos_yt(R, clave); print("YouTube", nombre or "Secretos Gamer", "horas libres:", [time.strftime("%d %H:%M", time.gmtime(t - 5 * 3600)) for t in libres])
+        for k in reversed(list(publ)):  # lo más nuevo primero
+            if not libres: break
             if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or not filtro(k): continue
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
             archivo = traer(V, k)
             if clave == "yt_gamer" and gta6(k):  # 19-dic: el mismo truco ya va a "Secretos de GTA 6": a Secretos Gamer va distinto
                 from variante import variante, texto_distinto; archivo, texto = variante(archivo, "yt_gamer"), texto_distinto(texto, "yt_gamer")
-            try: pid = publicar_yt(subir(org, archivo), texto, (texto.split("\n")[0] or k).strip(), canal)
+            hora = libres.pop(0)
+            try: pid = publicar_yt(subir(org, archivo), texto, (texto.split("\n")[0] or k).strip(), canal, hora)
             except SystemExit as e: print("No salió en YouTube", clave, k, e); avisar("YouTube: no salió " + k, str(e)[:300]); break
-            R[k + "#" + clave] = {"youtube": nombre or "Secretos Gamer", "buffer": pid, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
-            json.dump(R, open(REG, "w"), indent=1); print("ENVIADO A YOUTUBE", nombre or "Secretos Gamer", k); break
+            R[k + "#" + clave] = {"youtube": nombre or "Secretos Gamer", "buffer": pid, "hora": hora, "cuando": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
+            json.dump(R, open(REG, "w"), indent=1); print("PROGRAMADO EN YOUTUBE", nombre or "Secretos Gamer", k, time.strftime("%d %H:%M Colombia", time.gmtime(hora - 5 * 3600)))
     usar(0)
 
 def estado():
