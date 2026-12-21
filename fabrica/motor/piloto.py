@@ -980,7 +980,7 @@ def despensa(n):
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
         o.write("guiones=" + str(len(escritos)) + "\n")
 
-TRADUCIR = """Traduce este guion de un reel de trucos de GTA 6 del español al IDIOMA, natural, como lo diría un creador nativo de Shorts de videojuegos.
+TRADUCIR = """Traduce este guion de un reel de GTA 6 (truco, historia o noticia) del español al IDIOMA, natural, como lo diría un creador nativo de Shorts de videojuegos.
 Devuelve JSON con: "titulo" (máx 45 letras), "texto" (la narración completa traducida), "palabras" (lista: para cada palabra clave original, la
 palabra EXACTA del texto traducido que la reemplaza, una sola palabra tal como aparece en "texto", en el mismo orden), "etiquetas" (lista con cada
 etiqueta traducida en MAYÚSCULAS, mismo orden), "guarda" (la palabra con que empieza la frase de guardar el video), "mira" (la palabra con que
@@ -1022,7 +1022,7 @@ def traducir_hechos(maximo=2):
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
-        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia") or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
+        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
         # 21-dic (el dueño: "Buen rendimiento en árabe", "podrías hacer más en árabe"): primero el idioma con menos
         # guiones esperando; en empate, árabe primero (IDIOMAS_PRIORIDAD).
         prio = [x.strip() for x in os.environ.get("IDIOMAS_PRIORIDAD", "ar,en,de").split(",")]
