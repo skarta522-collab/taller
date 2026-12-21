@@ -165,6 +165,10 @@ def cadena():
             orden = json.loads(subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/ia_orden.json"], capture_output=True, text=True, check=True).stdout).get("orden", [])
         except Exception: orden = []  # noqa: BLE001
     _CADENA.extend([x for x in orden if x in CADENA_DEFECTO] + [x for x in CADENA_DEFECTO if x not in orden])
+    # 21-dic (prueba real): cuando Gemini Flash se queda sin cupo, Flash-Lite y Gemma de la misma llave siguen
+    # respondiendo; OpenRouter y GLM gratis se agotan antes. Lite va justo después de Flash.
+    if "gemini_flash" in _CADENA and "gemini_lite" in _CADENA:
+        _CADENA.remove("gemini_lite"); _CADENA.insert(_CADENA.index("gemini_flash") + 1, "gemini_lite")
     print("Orden de las IA:", " > ".join(_CADENA)); return _CADENA
 
 FILTROS = {"gemini_flash": lambda m: "gemma" not in m and "lite" not in m, "gemini_lite": lambda m: "lite" in m, "gemma": lambda m: "gemma" in m}
@@ -1049,17 +1053,18 @@ def traducir_hechos(maximo=2):
                 texto = T["texto"].replace("CIERRE", cierre).strip()
                 if cierre not in texto: texto += " " + cierre
                 N = json.loads(json.dumps(C)); N.update(idioma=lg, pagina=pag, clave=clave, titulo=T["titulo"], serie=serie, texto=texto,
-                                                         voz=voces[hash(clave) % len(voces)], palabra_guarda=T["guarda"], palabra_revelacion=T["mira"],
+                                                         voz=voces[hash(clave) % len(voces)], palabra_guarda=T.get("guarda", ""), palabra_revelacion=T.get("mira", ""),
                                                          palabra_cierre=cierre.split()[0], publicacion=T["publicacion"])
                 N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]; N["ia_traduccion"] = _IA_ULTIMA[0]
                 lim = lambda w: w.strip("¿?¡!.,:;…\"«»؟،؛")
                 toks = [lim(w) for w in texto.split()]
-                for e, p, t in zip(N["escenas"], T["palabras"], T["etiquetas"]):
+                N.setdefault("escenas", [])  # 21-dic: las historias no traen escenas
+                for e, p, t in zip(N["escenas"], T.get("palabras", []), T.get("etiquetas", [])):
                     n = e["palabra"][1] if isinstance(e["palabra"], list) else 1
                     if toks.count(lim(p)) < n: n = toks.count(lim(p))
                     e["palabra"] = [lim(p), n] if n > 1 else lim(p); e["etiqueta"] = str(t).upper()[:40]
-                faltan = [w for w in [N["palabra_guarda"], N["palabra_revelacion"], N["palabra_cierre"]] + [lim(p) for p in T["palabras"]] if lim(w) not in toks]
-                if faltan or len(T["palabras"]) != len(N["escenas"]): print("Traducción descartada", clave, "- no encuentro:", faltan); continue
+                faltan = [w for w in ([N["palabra_guarda"], N["palabra_revelacion"]] if C.get("tipo") != "historia" else []) + [N["palabra_cierre"]] + [lim(p) for p in T.get("palabras", [])[:len(N["escenas"])]] if lim(w) not in toks]
+                if faltan or len(T.get("palabras", [])) < len(N["escenas"]): print("Traducción descartada", clave, "- no encuentro:", faltan); continue
                 json.dump(N, open(os.path.join(COLA, clave + ".json"), "w"), ensure_ascii=False, indent=1)
                 hechos += 1; print("GUION traducido:", clave)
             except Exception as e:  # noqa: BLE001
