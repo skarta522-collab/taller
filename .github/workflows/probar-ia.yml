@@ -16,6 +16,8 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}       # 21-dic: también se prueba la cadena de Gemini
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
@@ -35,6 +37,18 @@ jobs:
                       print(nombre, m, ": error", e.code, e.read().decode(errors="ignore")[:160].replace(k, "***"))
                   except Exception as e:
                       print(nombre, m, ": falló", type(e).__name__, str(e)[:100].replace(k, "***"))
+          def gem(nombre, modelos):
+              k = os.environ.get(nombre, "").strip()
+              if not k: print(nombre, ": NO está guardada"); return
+              for m in modelos:
+                  try:
+                      q = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", json.dumps({"contents": [{"parts": [{"text": 'Responde SOLO: {"ok": true}'}]}]}).encode(), {"Content-Type": "application/json", "x-goog-api-key": k})
+                      r = json.load(urllib.request.urlopen(q, timeout=60)); print(nombre, m, ": FUNCIONA ->", r["candidates"][0]["content"]["parts"][0]["text"][:40].replace("\n", " "))
+                  except urllib.error.HTTPError as e:
+                      d = e.read().decode(errors="ignore"); print(nombre, m, ": error", e.code, ("sin cupo hoy" if "PerDay" in d else "por minuto" if "PerMinute" in d else d[:120].replace(k, "***")).replace("\n", " "))
+                  except Exception as e: print(nombre, m, ": falló", type(e).__name__)
+          gem("GEMINI_API_KEY", ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemma-3-27b-it"])
+          gem("GEMINI_API_KEY_2", ["gemini-2.5-flash"])
           probar("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions", ["glm-4.7-flash", "glm-4.5-flash", "glm-5.3-flash", "glm-4.6v-flash"])
           probar("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", ["openrouter/free", "z-ai/glm-5.3:free"])
           probar("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions", ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b"])
