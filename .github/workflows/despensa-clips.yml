@@ -1,0 +1,64 @@
+name: Despensa de clips (3 trabajadores que bajan, cortan y etiquetan)
+# 21-dic-2026 (idea del dueño): bajan el material ANTES de cada tanda para que la fábrica no pierda tiempo buscando.
+# El material de terceros va SOLO a la Release privada "despensa" de fabrica-reels; aquí no queda ninguna copia
+# (sin artefactos) y el registro público solo muestra cuántos pedacitos hubo.
+# Horario (Bogotá): relleno 1:40 am · GTA 6 2:20 am y 12:50 pm · varios 2:45 am y 1:15 pm (antes de cada tanda).
+on:
+  schedule:
+    - cron: "40 6 * * *"    # relleno
+    - cron: "20 7 * * *"    # gta6
+    - cron: "50 17 * * *"   # gta6
+    - cron: "45 7 * * *"    # varios
+    - cron: "15 18 * * *"   # varios
+  workflow_dispatch:
+    inputs:
+      grupo: { description: "gta6, varios o relleno", required: true, default: gta6 }
+permissions:
+  contents: read
+concurrency:
+  group: despensa-${{ inputs.grupo || github.event.schedule }}
+  cancel-in-progress: false
+jobs:
+  bajar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Qué trabajador soy
+        id: g
+        run: |
+          case "${{ github.event.schedule }}" in
+            "40 6 * * *") g=relleno ;; "20 7 * * *"|"50 17 * * *") g=gta6 ;; "45 7 * * *"|"15 18 * * *") g=varios ;; *) g="${{ inputs.grupo }}" ;;
+          esac
+          echo "grupo=$g" >> "$GITHUB_OUTPUT"; echo "Trabajador: $g"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: codigo }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { repository: skarta522-collab/fabrica-reels, token: "${{ secrets.FABRICA_LLAVE }}", path: f }
+      - name: Herramientas gratis
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1
+          pip install -q yt-dlp edge-tts pillow numpy > /dev/null 2>&1
+          cp codigo/fabrica/motor/*.py f/motor/
+      - name: Bajar, cortar y etiquetar (aquí solo sale un resumen)
+        working-directory: f
+        env:
+          DESPENSA_TOKEN: ${{ secrets.FABRICA_LLAVE }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          set +e; python3 motor/despensa_clips.py ${{ steps.g.outputs.grupo }} > /tmp/reg.txt 2>&1; st=$?; set -e
+          grep -aE "^(DESPENSA|A PEDIDO|Despensa)" /tmp/reg.txt | cut -c1-160 || true
+          [ $st = 0 ] || { tail -3 /tmp/reg.txt | sed -E 's#https?://[^ ]+#[dirección]#g' | cut -c1-200; }
+          exit $st
+      - name: Guardar la lista de trucos sin video y las solicitudes atendidas
+        if: always()
+        working-directory: f
+        run: |
+          git config user.name "despensa"; git config user.email "despensa@users.noreply.github.com"
+          git checkout -q -- motor
+          git add -A temas/trucos_sin_video.json temas/solicitudes_clips 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -qm "[skip ci] Despensa: solicitudes atendidas"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 15; done

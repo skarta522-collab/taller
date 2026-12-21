@@ -1,0 +1,15 @@
+name: Despensa de escenas propias (cuarto trabajador)
+# 21-dic-2026: imágenes del truco con IA y movimiento 3D, para los guiones que esperan. Horario propio, aparte de las tandas.
+# Bogotá: 6:30 am y 4:50 pm.
+on:
+  schedule:
+    - cron: "30 11 * * *"
+    - cron: "50 21 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  escenas:
+    uses: ./.github/workflows/armar.yml
+    secrets: inherit
+    with: { trabajo: escenas, cantidad: "3" }

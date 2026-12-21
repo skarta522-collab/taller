@@ -101,7 +101,10 @@ PAGINAS["gpultimate"] = dict(PAGINAS["nivelpro"], nombre="Colombia game pass Ult
 for _p, _n in (("nexseller", "Nexseller"), ("mitienda", "Mi Tiendita Digital")):
     PAGINAS[_p] = {"nombre": _n, "voz_cierre": "Síguenos para más juegos y trucos.", "logo": "vacio.png",
                    "cierre": ["SÍGUENOS PARA MÁS", "TRUCOS Y JUEGOS\\NTODOS LOS DÍAS", "SÍGUENOS", "", "NUEVO CONTENIDO CADA DÍA"]}
-# 19-dic: Secretos Gamer (YouTube, en español): no va a Facebook; recibe la serie "Inglés con videojuegos" y todo lo demás
+# 19-dic: Secretos Gamer (YouTube, en español): no va a Facebook; recibe todo lo demás.
+# 21-dic (el dueño: "Ese de aprender inglés con GTA no es que me haya gustado mucho"): NO hacer más el formato
+# "aprender inglés con videojuegos"; esos turnos van a trucos e historias. FORMATOS_PROHIBIDOS lo bloquea en la cola.
+FORMATOS_PROHIBIDOS = ("ingles_", "learn_", "aprende_ingles")
 PAGINAS["secretosgamer"] = {"nombre": "Secretos Gamer", "voz_cierre": "Suscríbete a Secretos Gamer para más.", "logo": "vacio.png",
                             "cierre": ["SUSCRÍBETE A SECRETOS GAMER", "TRUCOS Y SECRETOS\\NDE TODOS LOS JUEGOS", "SUSCRÍBETE", "", "VIDEOS NUEVOS CADA DÍA"]}
 
@@ -118,7 +121,7 @@ def poner_whatsapp():
     except Exception as e:  # noqa: BLE001
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
-ROTACION = [x.strip() for x in os.environ.get("PAGINAS_ROTACION", "nivelpro,gamepassbogota,kratox,gpultimate,nexseller,mitienda,gta6secrets,gta6de,gta6ar,secretosgamer").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
+ROTACION = [x.strip() for x in (os.environ.get("PAGINAS_ROTACION") or "nivelpro,gamepassbogota,kratox,gpultimate,nexseller,mitienda,gta6secrets,gta6de,gta6ar,secretosgamer").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
 Reglas:
@@ -890,7 +893,7 @@ def espera_fondo(f):
     except Exception: return False  # noqa: BLE001
 
 def uno(pagina="nivelpro"):
-    pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x)]
+    pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x) and not os.path.basename(x).startswith(FORMATOS_PROHIBIDOS)]
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
@@ -986,12 +989,18 @@ def traducir_hechos(maximo=2):
                 o = json.load(open(x)).get("origen")
                 if o: ya.add(os.path.basename(x)[:2] + "_" + o)
             except Exception: pass  # noqa: BLE001
-    for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:40]:
+    for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]:
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
         if C.get("idioma") or C.get("tipo") not in ("truco", "noticia") or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
-        for lg, (nombre, pag, voces, cierre, serie) in IDIOMA_DE.items():
+        # 21-dic (el dueño: "Buen rendimiento en árabe", "podrías hacer más en árabe"): primero el idioma con menos
+        # guiones esperando; en empate, árabe primero (IDIOMAS_PRIORIDAD).
+        prio = [x.strip() for x in os.environ.get("IDIOMAS_PRIORIDAD", "ar,en,de").split(",")]
+        espera = {lg: len(glob.glob(os.path.join(COLA, lg + "_*.json"))) for lg in IDIOMA_DE}
+        for lg in sorted(IDIOMA_DE, key=lambda x: (espera[x], prio.index(x) if x in prio else 9)):
+            if os.environ.get("TRADUCIR_SOLO") and lg not in os.environ["TRADUCIR_SOLO"].split(","): continue
+            nombre, pag, voces, cierre, serie = IDIOMA_DE[lg]
             clave = f"{lg}_{C['clave']}"
             if clave in ya or hechos >= maximo: continue
             pal = [e["palabra"] if isinstance(e["palabra"], str) else e["palabra"][0] for e in C.get("escenas", [])]

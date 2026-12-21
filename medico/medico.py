@@ -34,7 +34,10 @@ RECETAS = [
 ]
 # 19-dic: la llave del taller NO tiene permiso de Actions en la privada (decisión del dueño por seguridad).
 # La privada se relanza sola con su propio "Reintento"; aquí se vigila y relanza solo lo del taller.
-VIGILAR = [(YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml")]
+VIGILAR = [(YO, "fabrica-diaria.yml"), (YO, "fabrica-tarde.yml"),
+           # 21-dic (el dueño: "algo que los vigile para que todos estén siempre funcionando"): todos los trabajadores del taller
+           (YO, "despensa-clips.yml"), (YO, "despensa-escenas.yml"), (YO, "buscador-creadores.yml"), (YO, "linea-largos.yml"),
+           (YO, "pagina-shorts.yml"), (YO, "vigia-ia.yml")]
 # Horarios (UTC) en que cada flujo tiene que haber corrido, y cómo relanzarlo si GitHub se lo saltó
 HORARIOS = {(YO, "fabrica-tarde.yml"): ([(12, 7), (15, 37), (19, 7), (22, 37), (2, 7)], {})}
 
@@ -102,6 +105,40 @@ def revisar_horarios(B):
                 print("GitHub se saltó", clave, "→ lo lancé", r if isinstance(r, dict) and r.get("_error") else "")
             B["hechos"][clave] = {"flujo": flujo, "receta": "horario_saltado" if n.get("total_count", 0) == 0 else "ok"}
 
+def revisar_trabados(B):
+    """21-dic: un trabajador que lleva más de 100 min corriendo está trabado: se cancela y se relanza una vez."""
+    for repo, flujo in VIGILAR:
+        if repo != YO: continue
+        runs = api(f"repos/{repo}/actions/workflows/{flujo}/runs?status=in_progress&per_page=5", PROPIO)
+        for r in (runs.get("workflow_runs", []) if isinstance(runs, dict) else []):
+            ini = datetime.datetime.strptime(r["run_started_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+            if AHORA - ini < 100 * 60 or ("trabado" + str(r["id"])) in B["hechos"]: continue
+            api(f"repos/{repo}/actions/runs/{r['id']}/cancel", PROPIO, {}, "POST"); time.sleep(20)
+            res = api(f"repos/{repo}/actions/runs/{r['id']}/rerun", PROPIO, {}, "POST")
+            B["hechos"]["trabado" + str(r["id"])] = {"flujo": flujo, "receta": "trabado"}
+            print("TRABADO", flujo, r["id"], "→ cancelado y relanzado", res if isinstance(res, dict) and res.get("_error") else "")
+
+def revisar_despensa(B):
+    """21-dic: que la despensa de clips tenga material. Si un trabajador quedó con poco, se le pide una vuelta extra."""
+    rel = api(f"repos/{PRIV}/releases/tags/despensa", LLAVE)
+    if not isinstance(rel, dict) or rel.get("_error"): print("Despensa todavía sin crear"); return
+    import urllib.request as U
+    usados = 0
+    for g, minimo in (("gta6", 40), ("varios", 50), ("relleno", 15)):
+        a = next((x for x in rel.get("assets", []) if x["name"] == f"indice_{g}.json"), None)
+        n = 0
+        if a:
+            try:
+                I = json.loads(U.urlopen(U.Request(a["url"], headers={"Authorization": "Bearer " + LLAVE, "Accept": "application/octet-stream"}), timeout=60).read())
+                n = len(I)
+            except Exception as e: print("No pude leer el índice", g, str(e)[:60])
+        B.setdefault("despensa", {})[g] = n
+        if n < minimo and AHORA - B.get("despensa_extra_" + g, 0) > 8 * 3600:
+            r = api(f"repos/{YO}/actions/workflows/despensa-clips.yml/dispatches", PROPIO, {"ref": "main", "inputs": {"grupo": g}}, "POST")
+            print("Despensa", g, "con", n, "pedacitos: pedí una vuelta extra", r if isinstance(r, dict) and r.get("_error") else "")
+            B["despensa_extra_" + g] = AHORA
+    print("Despensa:", B.get("despensa"))
+
 def revisar_reserva(B):
     """Que siempre haya reels para los próximos horarios. Si la reserva baja, pide una tanda extra al taller."""
     f = api(f"repos/{PRIV}/contents/aprobados.json?ref=videos", crudo=True, tok=LLAVE)
@@ -121,7 +158,7 @@ def revisar_reserva(B):
 
 if __name__ == "__main__":
     B = cargar()
-    for paso in (revisar_fallas, revisar_horarios, revisar_reserva):
+    for paso in (revisar_fallas, revisar_horarios, revisar_trabados, revisar_despensa, revisar_reserva):
         try: paso(B)
         except Exception as e: print("Paso", paso.__name__, "falló:", e)
     B["hechos"] = dict(list(B["hechos"].items())[-400:]); B["nuevos"] = B["nuevos"][-100:]

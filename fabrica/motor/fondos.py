@@ -11,6 +11,7 @@ EXTRA = os.path.join(RAIZ, "temas", "fondos_extra.json")
 RECIENTES = int(os.environ.get("FONDOS_RECIENTES", "14"))   # cuántos reels anteriores del mismo juego se miran
 TOLERA = float(os.environ.get("FONDOS_TOLERA", "1.0"))       # segundos repetidos que se aceptan por toma ("pedacitos")
 GTA = "Grand Theft Auto VI"
+_ETIQ = {}  # 21-dic: palabras de lo que se ve en cada pedacito de la despensa
 _CRED = {}  # crédito de cada video de creador usado (lo pide su dueño)
 
 
@@ -77,6 +78,21 @@ def partes(f, d, propio=False):
 def traer_fuentes(C, principal, bajar):
     """Lista de (id, archivo local, tramos útiles). La principal ya está bajada; las demás se bajan si se puede."""
     out = []
+    # 21-dic: DESPENSA DE CLIPS (pedido del dueño): pedacitos ya bajados, cortados y etiquetados por los trabajadores de la
+    # despensa; van primero y en orden de lo que más coincide con lo que dice el narrador.
+    if os.environ.get("FONDOS_DESPENSA", "si") == "si" and juego_de(C):
+        try:
+            import despensa_clips
+            for x in despensa_clips.para_reel(juego_de(C).split("|")[0], C.get("texto", "") + " " + C.get("titulo", ""), int(os.environ.get("FONDOS_DESPENSA_N", "12"))):
+                os.makedirs(CACHE, exist_ok=True); f = os.path.join(CACHE, "desp_" + x["id"] + ".mp4")
+                try:
+                    if not os.path.exists(f): despensa_clips.bajar_pedacito(x, f)
+                    if con_audio(f):
+                        out.append(("despensa:" + x["id"], f, [(0.0, round(dur(f) - 0.05, 2))]))
+                        _CRED["despensa:" + x["id"]] = x.get("credito", ""); _ETIQ["despensa:" + x["id"]] = " ".join(x.get("palabras", []) + list(x.get("etiquetas", {}).values()))
+                except Exception as e: print("Despensa: no bajó un pedacito:", str(e)[:80])  # noqa: BLE001
+            print("Despensa: pedacitos para este reel:", len(out))
+        except Exception as e: print("Despensa no disponible:", str(e)[:80])  # noqa: BLE001
     try:
         d = dur(principal)
         if con_audio(principal): out.append((fid(C["video"]), principal, partes(principal, d, str(C["video"]).startswith("rama:"))))
@@ -117,7 +133,8 @@ def traer_fuentes(C, principal, bajar):
     urls += relleno()  # 20-dic: videos libres de Pexels y Pixabay, solo de relleno cuando no queda video del juego
     vistos = {o[0] for o in out}; n = 0
     for u in urls:
-        if fid(u) in vistos or n >= int(os.environ.get("FONDOS_MAX", "8")): continue
+        tope = int(os.environ.get("FONDOS_MAX", "8")) if len([o for o in out if o[0].startswith("despensa:")]) < 8 else 3  # con despensa llena, baja menos
+        if fid(u) in vistos or n >= tope: continue
         vistos.add(fid(u)); os.makedirs(CACHE, exist_ok=True)
         f = os.path.join(CACHE, "fondo_%s.mp4" % hashlib.md5(fid(u).encode()).hexdigest()[:8])  # se baja una vez por corrida
         try:
@@ -159,25 +176,59 @@ def _cruce(a, b, tramos):
     return sum(max(0.0, min(b, y) - max(a, x)) for x, y in tramos)
 
 
+def huella(f, t):
+    """21-dic: huella de imagen (dHash de 64 bits) de un cuadro. Sirve para ver que es la MISMA toma aunque venga de otra
+    dirección (el mismo tráiler está en Steam, Xbox y YouTube). None si el cuadro es casi plano (negro, blanco)."""
+    try:
+        b = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % max(0, t), "-i", f, "-frames:v", "1", "-vf", "scale=9:8,format=gray",
+                            "-f", "rawvideo", "-"], capture_output=True, timeout=30).stdout
+        if len(b) < 72: return None
+        v = 0
+        for y in range(8):
+            for x in range(8): v = (v << 1) | (1 if b[y * 9 + x] > b[y * 9 + x + 1] else 0)
+        n = bin(v).count("1")
+        return None if n < 6 or n > 58 else v
+    except Exception: return None  # noqa: BLE001
+
+
+def _parecida(h, H):
+    return h is not None and any(bin(h ^ x).count("1") <= int(os.environ.get("FONDOS_HUELLA", "6")) for x in H)
+
+
+def _palabras(t):
+    return set(re.sub(r"[^a-záéíóúñ0-9]+", " ", (t or "").lower()).split()) - {"de", "la", "el", "en", "y", "a", "que", "los", "las", "un", "una", "con", "por", "para", "del", "al", "se", "tu", "te", "es", "lo"}
+
+
 def elegir(C, clips, fuentes, clave):
-    """Cambia la fuente y el segundo de inicio de cada toma para no repetir lo de los reels recientes.
+    """Cambia la fuente y el segundo de inicio de cada toma. 21-dic (el dueño: "nada repetitivo"): BLOQUEO DURO.
+    - Compara con TODO lo usado en los últimos 30 días en TODAS las páginas, canales e idiomas (no solo el mismo juego).
+    - Además compara la huella de imagen de cada toma: así no se cuela el mismo tráiler bajado de otra tienda.
+    - Un reel traducido (árabe, inglés, alemán) no puede repetir el fondo de su reel original.
+    - Solo se toleran pedacitos de FONDOS_TOLERA (1 s). Si no alcanza el material, el reel se rechaza y sale otro tema.
+    - Sincronía: cada toma toma el pedacito de la despensa que más coincide con lo que dice el narrador en ese momento;
+      si ninguno coincide, deja una solicitud al buscador a pedido (temas/solicitudes_clips/).
     Devuelve (clips nuevos, segundos repetidos, registro de lo usado)."""
     juego = (juego_de(C) or "?") + ("|" + C["idioma"] if C.get("idioma") else "")
-    R = cargar(); previas = [r for r in R if r.get("juego") == juego and r.get("clave") != clave]
-    claves = []
-    for r in reversed(previas):
-        if r["clave"] not in claves: claves.append(r["clave"])
-    usar = set(claves[:RECIENTES])
-    usado = {}
-    for r in previas:
-        if r["clave"] in usar: usado.setdefault(r["id"], []).append((r["a"], r["b"]))
-    rnd = random.Random(clave); nuevos, repetido, mio = [], 0.0, []
-    vez = 0
-    for _src, _s0, L in clips:
+    R = cargar()
+    usado, H = {}, []
+    for r in R:
+        if r.get("clave") == clave: continue
+        usado.setdefault(r["id"], []).append((r["a"], r["b"]))
+        H += [x for x in r.get("h", []) if x is not None]
+    rnd = random.Random(clave); nuevos, repetido, mio, mios_h = [], 0.0, [], []
+    # texto que dice el narrador durante cada toma (reparto proporcional a la duración de las tomas)
+    palabras = (C.get("texto") or "").split(); total = sum(L for _s, _a, L in clips) or 1; pos = 0.0; trozos = []
+    for _s, _a, L in clips:
+        i0 = int(len(palabras) * pos / total); pos += L; trozos.append(_palabras(" ".join(palabras[i0:int(len(palabras) * pos / total) + 1])))
+    pedidos = []
+    for n_toma, (_src, _s0, L) in enumerate(clips):
         mejor = None
         orden = list(range(len(fuentes))); rnd.shuffle(orden)
         stock = lambda i: 1 if ("pexels" in fuentes[i][0] or "pixabay" in fuentes[i][0]) else 0  # relleno: al final
-        orden.sort(key=lambda i: (stock(i), sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith("rama:") else 1))  # sus clips primero
+        coincide = lambda i: len(trozos[n_toma] & _palabras(_ETIQ.get(fuentes[i][0], "")))
+        orden.sort(key=lambda i: (stock(i), -coincide(i), sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith(("rama:", "despensa:")) else 1))
+        if orden and coincide(orden[0]) == 0 and trozos[n_toma]: pedidos.append(" ".join(sorted(trozos[n_toma]))[:120])
+        intentos = 0
         for i in orden:
             fid_, f, tramos = fuentes[i]
             cand = []
@@ -187,14 +238,25 @@ def elegir(C, clips, fuentes, clave):
             rnd.shuffle(cand)
             for s in cand:
                 c = _cruce(s, s + L, usado.get(fid_, []) + [(m[1], m[2]) for m in mio if m[0] == fid_])
-                if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s)
-                if c <= TOLERA: break
+                if c <= TOLERA and intentos < 25:  # huella de imagen: misma toma desde otra dirección = repetida
+                    intentos += 1
+                    hs = [huella(f, s + 0.4), huella(f, s + L / 2)]
+                    if any(_parecida(h, H + mios_h) for h in hs): c = L
+                    else:
+                        mejor = (c, fid_, f, s, hs); break
+                if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s, [])
             if mejor and mejor[0] <= TOLERA: break
         if not mejor: return clips, 999.0, []
-        c, fid_, f, s = mejor
+        c, fid_, f, s, hs = mejor
         if c > TOLERA: repetido += c
-        nuevos.append([f, s, L]); mio.append((fid_, s, s + L)); vez += 1
-    reg = [{"juego": juego, "clave": clave, "id": m[0], "a": m[1], "b": m[2], "ts": time.time()} for m in mio]
+        nuevos.append([f, s, L]); mio.append((fid_, s, s + L, hs)); mios_h += [h for h in hs if h is not None]
+    reg = [{"juego": juego, "clave": clave, "id": m[0], "a": m[1], "b": m[2], "h": m[3], "ts": time.time()} for m in mio]
+    if pedidos and juego_de(C):
+        try:
+            d = os.path.join(RAIZ, "temas", "solicitudes_clips"); os.makedirs(d, exist_ok=True)
+            json.dump({"clave": clave, "juego": juego_de(C), "titulo": C.get("titulo", ""), "frases": pedidos[:8], "ts": int(time.time())},
+                      open(os.path.join(d, re.sub(r"[^\w.-]", "_", clave)[:100] + ".json"), "w"), ensure_ascii=False)
+        except Exception: pass  # noqa: BLE001
     return nuevos, round(repetido, 1), reg
 
 
