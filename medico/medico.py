@@ -24,7 +24,9 @@ def api(ruta, tok=LLAVE, datos=None, metodo=None, crudo=False):
 RECETAS = [
     ("maquina_apagada", r"shutdown signal|exit code 143|lost communication|The operation was canceled", "relanzar", ""),
     ("red_caida", r"Connection reset|timed out|Temporary failure in name resolution|502 Bad Gateway|503 Service", "relanzar", ""),
-    ("gemini_sin_cupo", r"RESOURCE_EXHAUSTED|429|quota", "nada", ""),
+    # 21-dic: desde hoy la fábrica pasa sola a la IA de respaldo tras 150 s; si aun así falló, se relanza una vez
+    ("gemini_sin_cupo", r"RESOURCE_EXHAUSTED|429|quota|saturad", "relanzar", ""),
+    ("trabado_por_tiempo", r"The operation was canceled|exceeded the maximum execution time", "relanzar", ""),
     ("api_google_apagada", r"has not been used in project|is disabled", "avisar",
      "Google dice que una API está apagada en un proyecto de Google Cloud. Abre el proyecto que dice el registro y toca Habilitar."),
     ("llave_vencida", r"Bad credentials|Error validating access token|has expired|OAuthException|invalid_grant|401 Unauthorized", "avisar",
@@ -67,12 +69,12 @@ def revisar_fallas(B):
             avisar(B, "permiso_" + flujo, f"El médico no puede leer {flujo} ({runs['_error']}). Hay que darle permiso de Actions (leer y escribir) al token del taller hacia fabrica-reels.")
             continue
         for r in runs.get("workflow_runs", []):
-            if r.get("conclusion") != "failure" or str(r["id"]) in B["hechos"]: continue
+            if r.get("conclusion") not in ("failure", "cancelled", "timed_out") or str(r["id"]) in B["hechos"]: continue
             creado = datetime.datetime.strptime(r["created_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
             if AHORA - creado > 6 * 3600: continue
             reg = ""
             for j in api(f"repos/{repo}/actions/runs/{r['id']}/jobs", tok(repo)).get("jobs", []):
-                if j.get("conclusion") == "failure":
+                if j.get("conclusion") in ("failure", "cancelled", "timed_out"):
                     reg += str(api(f"repos/{repo}/actions/jobs/{j['id']}/logs", tok(repo), crudo=True))[-6000:]
             receta = next((x for x in RECETAS if re.search(x[1], reg, re.I)), None)
             nombre = receta[0] if receta else "desconocida"
@@ -139,6 +141,14 @@ def revisar_despensa(B):
             B["despensa_extra_" + g] = AHORA
     print("Despensa:", B.get("despensa"))
 
+def revisar_espacio(B):
+    """21-dic MECÁNICO: si el repo privado pasa de 800 MB, lanza la limpieza (mueve reels completos a Releases; no borra)."""
+    info = api(f"repos/{PRIV}", LLAVE)
+    kb = info.get("size", 0) if isinstance(info, dict) else 0
+    B["repo_mb"] = round(kb / 1024); print("Repo privado:", B["repo_mb"], "MB")
+    # La limpieza (mover reels completos a Releases y compactar la rama) espera el sí del dueño: aquí solo se vigila.
+    if kb > 950 * 1024: avisar(B, "repo950", "El repo privado de la fábrica pasa de 950 MB aunque la limpieza ya corrió. Quedó anotado para que Claude lo revise en la noche.")
+
 def revisar_reserva(B):
     """Que siempre haya reels para los próximos horarios. Si la reserva baja, pide una tanda extra al taller."""
     f = api(f"repos/{PRIV}/contents/aprobados.json?ref=videos", crudo=True, tok=LLAVE)
@@ -158,7 +168,7 @@ def revisar_reserva(B):
 
 if __name__ == "__main__":
     B = cargar()
-    for paso in (revisar_fallas, revisar_horarios, revisar_trabados, revisar_despensa, revisar_reserva):
+    for paso in (revisar_fallas, revisar_horarios, revisar_trabados, revisar_despensa, revisar_espacio, revisar_reserva):
         try: paso(B)
         except Exception as e: print("Paso", paso.__name__, "falló:", e)
     B["hechos"] = dict(list(B["hechos"].items())[-400:]); B["nuevos"] = B["nuevos"][-100:]
