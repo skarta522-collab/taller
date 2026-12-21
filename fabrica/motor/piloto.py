@@ -989,7 +989,20 @@ def traducir_hechos(maximo=2):
                 o = json.load(open(x)).get("origen")
                 if o: ya.add(os.path.basename(x)[:2] + "_" + o)
             except Exception: pass  # noqa: BLE001
-    for f in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]:
+    # 21-dic MULTIPLICADOR: se traducen primero los trucos que más vistas y guardados tuvieron (medidor/ultimo.json)
+    vistas = []
+    try:
+        subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, capture_output=True, timeout=60)
+        vistas = json.loads(subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/ultimo.json"], capture_output=True, text=True).stdout or "[]")
+    except Exception: pass  # noqa: BLE001
+    def puntos(f):
+        try: C = json.load(open(f))
+        except Exception: return 0  # noqa: BLE001
+        cab = [x[:30].lower() for x in (C.get("titulo", ""), C.get("publicacion", ""), C.get("texto", "")) if len(x) > 12]
+        return max([v.get("vistas", 0) + 20 * (v.get("guardados", 0) + v.get("compartidos", 0)) for v in vistas
+                    if any(c and c in str(v.get("texto", "")).lower() for c in cab)] or [0])
+    todos = sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]
+    for f in sorted(todos, key=lambda f: -puntos(f)):
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
