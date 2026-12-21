@@ -47,7 +47,15 @@ jobs:
                   except urllib.error.HTTPError as e:
                       d = e.read().decode(errors="ignore"); print(nombre, m, ": error", e.code, ("sin cupo hoy" if "PerDay" in d else "por minuto" if "PerMinute" in d else d[:120].replace(k, "***")).replace("\n", " "))
                   except Exception as e: print(nombre, m, ": falló", type(e).__name__)
-          gem("GEMINI_API_KEY", ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemma-3-27b-it"])
+          try:  # los mismos modelos que encuentra la fábrica (lista de Google), no nombres fijos
+              L = json.load(urllib.request.urlopen(urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()}), timeout=30))
+              ms = [x["name"][7:] for x in L.get("models", []) if "generateContent" in x.get("supportedGenerationMethods", [])]
+              elegir = lambda f: next((m for m in ms if f(m)), None)
+              lista = [elegir(lambda m: "flash" in m and "lite" not in m and "image" not in m and "tts" not in m and "live" not in m),
+                       elegir(lambda m: "flash-lite" in m), elegir(lambda m: "gemma" in m)]
+              print("Modelos de Gemini que ve la fábrica:", [m for m in lista if m])
+          except Exception as e: lista = []; print("No pude listar modelos de Gemini:", type(e).__name__)
+          gem("GEMINI_API_KEY", [m for m in lista if m])
           gem("GEMINI_API_KEY_2", ["gemini-2.5-flash"])
           probar("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions", ["glm-4.7-flash", "glm-4.5-flash", "glm-5.3-flash", "glm-4.6v-flash"])
           probar("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", ["openrouter/free", "z-ai/glm-5.3:free"])
