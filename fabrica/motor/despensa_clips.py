@@ -25,7 +25,7 @@ SEG = float(os.environ.get("DESPENSA_SEG", "6"))                    # segundos d
 TOPE_MB = {"gta6": 1500, "varios": 1500, "relleno": 800}           # espacio máximo de cada trabajador
 META = {"gta6": 160, "varios": 220, "relleno": 80}                  # pedacitos en stock (~3 días de tandas)
 POR_FUENTE = int(os.environ.get("DESPENSA_POR_FUENTE", "10"))
-MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "6"))
+MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "9"))
 VIEJO_DIAS = 3                                                      # lo usado se borra a los 3 días
 
 
@@ -300,7 +300,18 @@ def trabajar(grupo):
     ya = {}
     for x in I: ya.setdefault(x["fuente"], []).append(x["a"])
     F = fuentes_de(grupo)
-    F.sort(key=lambda t: (0 if t[4] else 1, len(ya.get(t[0], [])), random.random()))
+    # orden: gameplay de creadores con permiso (lo que más se parece al truco real) > sus clips > tráileres oficiales;
+    # dentro de cada tipo, lo que menos se ha usado. Sus clips: máximo 2 por vuelta para que entren las demás fuentes.
+    tipo = lambda t: 1 if t[4] else (2 if "tráiler" in t[2].lower() or t[3].startswith("Tráiler") else 0)
+    F = [t for t in F if len(ya.get(t[0], [])) < POR_FUENTE]
+    F.sort(key=lambda t: (len(ya.get(t[0], [])) > 0, tipo(t), random.random()))
+    vistos_p = 0; G = []
+    for t in F:
+        if t[4]:
+            vistos_p += 1
+            if vistos_p > 2: continue
+        G.append(t)
+    F = G
     F = a_pedido(grupo, F)  # lo que la fábrica pidió exacto va primero
     nuevos, hechas = [], 0
     for u, juego, titulo, cred, propio in F:
