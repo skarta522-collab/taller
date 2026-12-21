@@ -236,9 +236,16 @@ def respaldo_ia(prompt, solo=None):
                 _IA_ULTIMA[0] = {"OPENROUTER_API_KEY": "openrouter", "GLM_API_KEY": "glm", "SAMBANOVA_API_KEY": "sambanova"}.get(nombre, nombre) + ":" + m
                 return r
             except urllib.error.HTTPError as e:
+                cuerpo_e = ""
+                try: cuerpo_e = e.read().decode(errors="ignore")[:400]
+                except Exception: pass  # noqa: BLE001
                 print("Respaldo", nombre.split("_")[0], m, "respondió", e.code)
                 if e.code in (400, 404): _RESPALDO_MALO.add((nombre, m))
                 if e.code in (401, 403): break
+                # 21-dic: cupo del día agotado (OpenRouter "free-models-per-day") o saldo (GLM 1113): no reintentar en esta corrida
+                if e.code == 429 and any(x in cuerpo_e for x in ("per-day", "per day", "1113", "balance")):
+                    for mm in modelos: _RESPALDO_MALO.add((nombre, mm))
+                    break
             except Exception as e:  # noqa: BLE001
                 print("Respaldo", nombre.split("_")[0], m, "falló:", str(e)[:100])
     return None

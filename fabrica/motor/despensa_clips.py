@@ -106,7 +106,7 @@ def etiquetar(clips, juego, titulo):
         if not k or res: continue
         partes = [{"text": prompt}] + [{"inline_data": {"mime_type": "image/jpeg", "data": f}} for f in fotos if f]
         try:
-            req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + k,
+            req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/" + os.environ.get("ETIQUETAS_MODELO", "gemini-flash-lite-latest") + ":generateContent?key=" + k,
                                          json.dumps({"contents": [{"parts": partes}], "generationConfig": {"responseMimeType": "application/json"}}).encode(),
                                          {"Content-Type": "application/json"})
             t = json.load(urllib.request.urlopen(req, timeout=120))["candidates"][0]["content"]["parts"][0]["text"]
