@@ -508,6 +508,11 @@ def imagen_cloudflare(texto, destino):
     import base64, uuid
     tok, cuenta = os.environ.get("CLOUDFLARE_AI_TOKEN", "").strip(), os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
     if not tok or not cuenta: return False
+    try:  # 21-dic: freno de recursos (temas/recursos.json): al 90 % del cupo diario, no se pide más
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import recursos
+        if not recursos.puede("cloudflare_flux"): print("Cloudflare: cupo del día casi lleno, no pido más"); return False
+        recursos.contar("cloudflare_flux")
+    except Exception: pass  # noqa: BLE001
     base = f"https://api.cloudflare.com/client/v4/accounts/{cuenta}/ai/run/"
     for modelo in [m for m in (os.environ.get("CLOUDFLARE_MODELO_IMAGEN", ""), "@cf/black-forest-labs/flux-2-dev", "@cf/black-forest-labs/flux-1-schnell") if m]:
         try:
