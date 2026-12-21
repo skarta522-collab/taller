@@ -165,11 +165,21 @@ def main():
         run(["python3", os.path.join(RAIZ, "calidad", "mejorar_clip.py"), src, "fuente_mejor.mp4"]); src = "fuente_mejor.mp4"
 
     # 2) voz gratis (edge-tts) + realce
-    try:
-        asyncio.run(voz(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json"))
-        if os.path.getsize("vo_raw.mp3") < 2000: raise RuntimeError("la voz salió vacía")
-    except Exception as e:  # noqa: BLE001  19-dic: si la voz de Microsoft falla, Kokoro (gratis, en la máquina)
-        print("Voz de Microsoft falló:", str(e)[:100], "- uso Kokoro"); voz_kokoro(C["texto"], C.get("voz", "dalia"), "vo_raw.mp3", f"vo_{k}_words.json")
+    # 21-dic: la voz de Microsoft a veces corta la conexión un momento (pasó con el árabe). Antes de Kokoro (que no tiene
+    # árabe ni alemán) se reintenta con espera y luego con otra voz nativa del mismo idioma.
+    vz = C.get("voz", "dalia"); pref = vz.split("_")[0] + "_" if vz[:3] in ("en_", "de_", "ar_") else None
+    intentos = [vz, vz] + ([x for x in VOCES if pref and x.startswith(pref) and x != vz][:2])
+    hecho = False
+    for n_i, v in enumerate(intentos):
+        try:
+            asyncio.run(voz(C["texto"], v, "vo_raw.mp3", f"vo_{k}_words.json"))
+            if os.path.getsize("vo_raw.mp3") < 2000: raise RuntimeError("la voz salió vacía")
+            if v != vz: print("Voz de respaldo del mismo idioma:", v)
+            hecho = True; break
+        except Exception as e:  # noqa: BLE001
+            print("Voz de Microsoft falló (", v, "):", str(e)[:80]); time.sleep(15 * (n_i + 1))
+    if not hecho:  # 19-dic: si la voz de Microsoft sigue fallando, Kokoro (gratis, en la máquina)
+        print("Uso Kokoro"); voz_kokoro(C["texto"], vz, "vo_raw.mp3", f"vo_{k}_words.json")
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
          "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
     W = json.load(open(f"vo_{k}_words.json"))

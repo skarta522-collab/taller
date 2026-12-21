@@ -101,7 +101,7 @@ def etiquetar(clips, juego, titulo):
     fotos = _fotos(clips)
     prompt = ETIQ.replace("JUEGO", juego or "varios").replace("TITULO", titulo[:120])
     res = None
-    for n in ("GEMINI_API_KEY", "GEMINI_API_KEY_2"):
+    for n in ("GEMINI_API_KEY",):  # 21-dic: la llave 2 ya no tiene plan gratis
         k = os.environ.get(n, "").strip()
         if not k or res: continue
         partes = [{"text": prompt}] + [{"inline_data": {"mime_type": "image/jpeg", "data": f}} for f in fotos if f]

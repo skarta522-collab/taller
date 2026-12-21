@@ -187,7 +187,8 @@ def gemini(prompt):
 def _gemini_llaves(prompt, filtro=None):
     """17-dic: dos llaves gratis (GEMINI_API_KEY y GEMINI_API_KEY_2) se turnan una llamada cada una, así rinde el doble.
     Si una falla, se queda sin cupo o no responde, sigue la otra. Una llave que Google rechaza se deja de usar en la corrida."""
-    llaves = [(n, k) for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip()))
+    # 21-dic: la llave 2 dice 403 desde el 20-dic (sin plan gratis): fuera de la cadena salvo USAR_GEMINI_2=si
+    llaves = [(n, k) for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip() if os.environ.get("USAR_GEMINI_2") == "si" else ""))
               if k and k not in _LLAVES_MALAS]
     if not llaves: return None
     i = _TURNO[0] % len(llaves); _TURNO[0] += 1
@@ -441,7 +442,7 @@ def crear_imagen(descripcion, juego, tipo, destino, referencia=None, texto_libre
                           {"text": "Use the attached picture only as a reference of what it looks like. Create a NEW original image "
                                    "(new angle and composition, do not copy it). " + texto}]
         except Exception as e: print("Referencia no bajó:", str(e)[:60])  # noqa: BLE001
-    for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip())):
+    for n, k in (("1", os.environ.get("GEMINI_API_KEY", "").strip()), ("2", os.environ.get("GEMINI_API_KEY_2", "").strip() if os.environ.get("USAR_GEMINI_2") == "si" else "")):
         if not k or k in _LLAVES_MALAS or k in _IMG_SIN_CUPO: continue
         try:
             lista = _web_llave("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", k).get("models", [])
@@ -1008,7 +1009,7 @@ def traducir_hechos(maximo=2):
         try: C = json.load(open(f))
         except Exception: return 0  # noqa: BLE001
         cab = [x[:30].lower() for x in (C.get("titulo", ""), C.get("publicacion", ""), C.get("texto", "")) if len(x) > 12]
-        return max([v.get("vistas", 0) + 20 * (v.get("guardados", 0) + v.get("compartidos", 0)) for v in vistas
+        return max([(v.get("vistas") or 0) + 20 * ((v.get("guardados") or 0) + (v.get("compartidos") or 0)) for v in vistas
                     if any(c and c in str(v.get("texto", "")).lower() for c in cab)] or [0])
     todos = sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]
     for f in sorted(todos, key=lambda f: -puntos(f)):

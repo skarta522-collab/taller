@@ -107,7 +107,7 @@ def main():
     if a.reel and os.path.exists(a.reel):
         R = json.load(open(a.reel)); extra = f"\nContexto: serie «{R.get('serie','')}», título «{R.get('titulo','')}»."
     # 17-dic: el juez (sube video, gasta más cupo) usa primero la llave 2 y, si falla, la 1; así no le quita cupo al guionista
-    llaves = [k for k in (os.environ.get("GEMINI_API_KEY_2", "").strip(), CLAVE) if k]
+    llaves = [k for k in (CLAVE,) if k]  # 21-dic: la llave 2 ya no tiene plan gratis (403)
     for i, k in enumerate(llaves[:-1]):
         CLAVE, MODELO = k, os.environ.get("GEMINI_MODELO", "")
         try:
