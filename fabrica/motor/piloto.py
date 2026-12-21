@@ -271,7 +271,10 @@ def _gemini(prompt, clave, filtro=None):
     error = None
     usar = [m for m in _MODELOS if not filtro or filtro(m)]
     if not usar: return None
+    t0 = time.time(); TOPE = float(os.environ.get("GEMINI_TOPE_SEG", "150"))  # 21-dic: la tanda de las 3:20 am se trabó 75 min
+    # esperando a Gemini saturado (cada modelo esperaba 20 y 60 s). Ahora, pasado el tope, salta a la IA de respaldo.
     for modelo in usar:  # si un modelo está saturado, esperar y reintentar, luego probar el siguiente
+        if time.time() - t0 > TOPE: print("Gemini no responde a tiempo: paso a la IA de respaldo"); break
         gemma = "gemma" in modelo  # Gemma no acepta el modo JSON: se le pide en el texto y se recorta la respuesta
         cuerpo = {"contents": [{"parts": [{"text": prompt + ("\n\nResponde SOLO con el JSON, sin texto antes ni después." if gemma else "")}]}],
                   "generationConfig": {"temperature": 0.8} if gemma else {"responseMimeType": "application/json", "temperature": 0.8}}
@@ -279,6 +282,7 @@ def _gemini(prompt, clave, filtro=None):
         lentos = 0  # 17-dic: los "no contestó" gastaban hasta 5 min por llamada y la corrida salió con 2 de 5 reels
         for espera in (0, 20, 60):
             if lentos >= 2: print("Gemini lento en", modelo, "- paso al siguiente modelo"); break
+            if time.time() - t0 + espera > TOPE: break
             time.sleep(espera)
             try:
                 req = urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "x-goog-api-key": clave})
@@ -962,8 +966,10 @@ def despensa(n):
         print("DESPENSA llena:", ya, "guiones en la cola; hoy no gasto Gemini.")
         with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o: o.write("guiones=0\n")
         return
+    t_ini = time.time()
     for i in range(n + 3):
         if len(escritos) >= n or fallas >= 2: break
+        if time.time() - t_ini > 45 * 60: print("Se acabó el tiempo de la despensa: guardo lo escrito."); break  # 21-dic
         pag = ROTACION[i % len(ROTACION)]
         try:
             f = guion_desde_tema(pag)
