@@ -920,6 +920,15 @@ def uno(pagina="nivelpro"):
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
         r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
         if r.returncode == 0: break
+        if r.returncode == 7 and not C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") == "si":
+            # 21-dic ("nada repetitivo"): si no queda video libre, el mismo truco sale con imágenes propias animadas
+            # (ilustraciones nuevas de cada momento + movimiento), que nunca repiten fondo.
+            try:
+                anim = imagenes_animadas(C, C.get("juego") or "Grand Theft Auto VI")
+                if anim:
+                    C["animado"] = anim; C["experimento_fondo"] = "animado_por_fondo_repetido"
+                    json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("Fondo repetido: lo hago con imágenes animadas propias."); continue
+            except Exception as e: print("Respaldo animado falló:", str(e)[:100])  # noqa: BLE001
         if r.returncode == 7:  # 20-dic: fondo repetido: no se reintenta; el guion queda en la cola para otro día
             C["fondo_espera"] = time.time(); json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
             print("Fondo repetido: dejo", C["clave"], "en la cola para cuando haya video libre."); return ""
