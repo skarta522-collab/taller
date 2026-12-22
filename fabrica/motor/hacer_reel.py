@@ -1,7 +1,7 @@
 # Fábrica de reels Nivel Pro.
 # Uso: python3 motor/hacer_reel.py reels/mi_reel.json   ->  salida/<clave>.mp4
 # Todo lo que cambia de un reel a otro va en el archivo .json (ver reels/LEEME.md).
-import json, sys, os, re, subprocess, asyncio, shutil, urllib.request
+import json, sys, os, re, subprocess, asyncio, shutil, time, urllib.request
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUS = os.path.join(RAIZ, "musica")
@@ -10,13 +10,13 @@ MUSICAS = {  # pista de "construcción" (antes de la revelación): archivo, inic
     "suspenso": ["suspenso.mp3", 20.32, 0.638],
 }
 VOCES = {"dalia": ["es-MX-DaliaNeural", "-6%", "-3Hz"],  # 17-dic: "a veces suena robótica": menos cambio de tono (antes -10%, -10Hz)
-         "jorge": ["es-MX-JorgeNeural", "+6%", "-2Hz"],  # 17-dic 7:15 pm: también elegido (ajuste de la muestra)
+         "jorge": ["es-MX-JorgeNeural", "+0%", "+0Hz"],  # 17-dic 7:15 pm: también elegido (ajuste de la muestra)
          # 17-dic 7:14 pm: el dueño eligió estas dos (mismo ajuste de las muestras que escuchó)
-         "alonso": ["es-US-AlonsoNeural", "+6%", "+0Hz"], "paloma": ["es-US-PalomaNeural", "+6%", "+0Hz"],
+         "alonso": ["es-US-AlonsoNeural", "+0%", "+0Hz"], "paloma": ["es-US-PalomaNeural", "+0%", "+0Hz"],
          # 19-dic: canales por idioma (voces nativas más usadas en Shorts de gaming; se rotan y se mide cuál rinde)
-         "en_andrew": ["en-US-AndrewNeural", "+8%", "+0Hz"], "en_brian": ["en-US-BrianNeural", "+8%", "+0Hz"], "en_ava": ["en-US-AvaNeural", "+6%", "+0Hz"],
-         "de_conrad": ["de-DE-ConradNeural", "+6%", "+0Hz"], "de_florian": ["de-DE-FlorianMultilingualNeural", "+6%", "+0Hz"], "de_seraphina": ["de-DE-SeraphinaMultilingualNeural", "+6%", "+0Hz"],
-         "ar_hamed": ["ar-SA-HamedNeural", "+4%", "+0Hz"], "ar_shakir": ["ar-EG-ShakirNeural", "+4%", "+0Hz"], "ar_zariyah": ["ar-SA-ZariyahNeural", "+4%", "+0Hz"]}
+         "en_andrew": ["en-US-AndrewNeural", "+0%", "+0Hz"], "en_brian": ["en-US-BrianNeural", "+0%", "+0Hz"], "en_ava": ["en-US-AvaNeural", "+0%", "+0Hz"],
+         "de_conrad": ["de-DE-ConradNeural", "+0%", "+0Hz"], "de_florian": ["de-DE-FlorianMultilingualNeural", "+0%", "+0Hz"], "de_seraphina": ["de-DE-SeraphinaMultilingualNeural", "+0%", "+0Hz"],
+         "ar_hamed": ["ar-SA-HamedNeural", "+0%", "+0Hz"], "ar_shakir": ["ar-EG-ShakirNeural", "+0%", "+0Hz"], "ar_zariyah": ["ar-SA-ZariyahNeural", "+0%", "+0Hz"]}
 # Cierre y cartel por idioma (los de otros idiomas no llevan el WhatsApp de Colombia: invitan a suscribirse)
 CIERRES = {"en": ["SUBSCRIBE FOR MORE", "GTA 6 SECRETS EVERY DAY", "SUBSCRIBE", "", "NEW TRICKS EVERY DAY"],
            "de": ["ABONNIEREN FÜR MEHR", "JEDEN TAG NEUE GTA 6 GEHEIMNISSE", "ABONNIEREN", "", "NEUE TRICKS JEDEN TAG"],
@@ -168,21 +168,50 @@ def main():
     # 21-dic: la voz de Microsoft a veces corta la conexión un momento (pasó con el árabe). Antes de Kokoro (que no tiene
     # árabe ni alemán) se reintenta con espera y luego con otra voz nativa del mismo idioma.
     vz = C.get("voz", "dalia"); pref = vz.split("_")[0] + "_" if vz[:3] in ("en_", "de_", "ar_") else None
-    intentos = [vz, vz] + ([x for x in VOCES if pref and x.startswith(pref) and x != vz][:2])
+    idioma = C.get("idioma") or "es"
+    # 22-dic (hilo de voces): el texto se limpia antes de la voz (nombres en inglés escritos como suenan, "Crátox", sin
+    # puntuación doble, español latino); los subtítulos siguen mostrando las palabras originales.
+    dicho, mapa_voz = C["texto"], {}
+    try:
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import voz_limpia
+        malos = voz_limpia.problemas(C["texto"], idioma)
+        if idioma == "ar" and malos: sys.exit("GUION ÁRABE RECHAZADO: " + "; ".join(malos))
+        dicho, mapa_voz = voz_limpia.preparar(C["texto"], idioma)
+        if idioma == "es" and re.search(r"\bKratox\b", dicho):
+            dicho = re.sub(r"\bKratox\b", "Crátox", dicho); mapa_voz["Crátox"] = "Kratox"
+    except SystemExit: raise
+    except Exception as e: print("Limpieza de voz no aplicada:", str(e)[:80])  # noqa: BLE001
+    del_idioma = [x for x in VOCES if (x.startswith(pref) if pref else not x[:3] in ("en_", "de_", "ar_")) and x != vz and x != "dalia"]
+    intentos = [vz, vz] + del_idioma[:2]
     hecho = False
+    insp = None
+    try:
+        import importlib.util as _iu
+        if _iu.find_spec("faster_whisper"): sys.path.insert(0, os.path.join(RAIZ, "calidad")); import inspector_voz as insp
+    except Exception: insp = None  # noqa: BLE001
     for n_i, v in enumerate(intentos):
         try:
-            asyncio.run(voz(C["texto"], v, "vo_raw.mp3", f"vo_{k}_words.json"))
+            asyncio.run(voz(dicho, v, "vo_raw.mp3", f"vo_{k}_words.json"))
             if os.path.getsize("vo_raw.mp3") < 2000: raise RuntimeError("la voz salió vacía")
-            if v != vz: print("Voz de respaldo del mismo idioma:", v)
-            hecho = True; break
         except Exception as e:  # noqa: BLE001
-            print("Voz de Microsoft falló (", v, "):", str(e)[:80]); time.sleep(15 * (n_i + 1))
-    if not hecho:  # 19-dic: si la voz de Microsoft sigue fallando, Kokoro (gratis, en la máquina)
-        print("Uso Kokoro"); voz_kokoro(C["texto"], vz, "vo_raw.mp3", f"vo_{k}_words.json")
+            print("Voz de Microsoft falló (", v, "):", str(e)[:80]); time.sleep(15 * (n_i + 1)); continue
+        if insp and os.environ.get("INSPECTOR_VOZ", "si") == "si":  # 22-dic: Whisper revisa que no repita ni se coma palabras
+            try:
+                ok, inf = insp.revisar("vo_raw.mp3", dicho, idioma)
+                print("Inspector de voz:", "bien" if ok else "MAL", inf.get("error_pct"), "%", inf.get("problemas", [])[:3])
+                if not ok: continue
+            except Exception as e: print("Inspector de voz no corrió:", str(e)[:80])  # noqa: BLE001
+        if v != vz: print("Voz de respaldo del mismo idioma:", v)
+        hecho = True; break
+    if not hecho and idioma == "en":  # 22-dic: Kokoro solo en inglés (en español suena extranjera)
+        print("Uso Kokoro"); voz_kokoro(dicho, vz, "vo_raw.mp3", f"vo_{k}_words.json"); hecho = True
+    if not hecho: sys.exit("LA VOZ NO PASÓ: ninguna voz del idioma salió bien")
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", "vo_raw.mp3", "-af",
          "highpass=f=80,lowshelf=g=2:f=180,equalizer=f=3200:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,volume=1.4", f"vo_{k}_fx.mp3"])
     W = json.load(open(f"vo_{k}_words.json"))
+    if mapa_voz:
+        try: W = voz_limpia.devolver(W, mapa_voz)
+        except Exception: pass  # noqa: BLE001
 
     def wt(word, n=1):
         if isinstance(word, list): word, n = word
