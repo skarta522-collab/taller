@@ -1009,6 +1009,22 @@ IDIOMA_DE = {"en": ("inglés", "gta6secrets", ["en_andrew", "en_brian", "en_ava"
              "de": ("alemán", "gta6de", ["de_conrad", "de_florian", "de_seraphina"], "Abonniere für mehr GTA 6 Geheimnisse.", "GTA 6 GEHEIMNISSE"),
              "ar": ("árabe estándar", "gta6ar", ["ar_hamed", "ar_shakir", "ar_zariyah"], "اشترك لمزيد من أسرار GTA 6.", "أسرار GTA 6")}
 
+def arreglar_palabras_traduccion(N, toks, lim):
+    """22-dic: los reels de historia traducidos fallaban todos ("La palabra X no está en el texto narrado"): sus tarjetas
+    y marcas seguían con palabras en español. Las tarjetas se quitan; Guarda y Mira se ponen en palabras que sí existen."""
+    N.pop("tarjetas", None)
+    if N.get("palabra_guarda") and lim(N["palabra_guarda"]) not in toks: N.pop("palabra_guarda", None)
+    if not N.get("palabra_revelacion") or lim(N["palabra_revelacion"]) not in toks:
+        cand = [t for t in toks[int(len(toks) * 0.65):int(len(toks) * 0.85)] if len(t) > 2 and toks.count(t) == 1]
+        N["palabra_revelacion"] = cand[0] if cand else toks[int(len(toks) * 0.7)]
+    if N.get("palabra_cierre") and lim(N["palabra_cierre"]) not in toks:
+        cand = [t for t in toks[int(len(toks) * 0.88):] if len(t) > 2 and toks.count(t) == 1]
+        N["palabra_cierre"] = cand[0] if cand else toks[-3]
+    m = N.get("mapa")
+    if m:
+        if lim(str(m.get("desde", ""))) not in toks: m["desde"] = N["palabra_revelacion"]
+        if lim(str(m.get("hasta", ""))) not in toks: m["hasta"] = N["palabra_cierre"]
+
 def traducir_hechos(maximo=2):
     """19-dic (pedido del dueño): cada truco de GTA 6 en español sale también en inglés y alemán, con el mismo video
     (escenas, mapas e imágenes) y solo otra voz y otros subtítulos. Traduce con Gemini o, si no hay cupo, con Gemma."""
@@ -1074,6 +1090,7 @@ def traducir_hechos(maximo=2):
                 lim = lambda w: w.strip("¿?¡!.,:;…\"«»؟،؛")
                 toks = [lim(w) for w in texto.split()]
                 N.setdefault("escenas", [])  # 21-dic: las historias no traen escenas
+                arreglar_palabras_traduccion(N, toks, lim)  # 22-dic: tarjetas y marcas en el idioma nuevo
                 for e, p, t in zip(N["escenas"], T.get("palabras", []), T.get("etiquetas", [])):
                     n = e["palabra"][1] if isinstance(e["palabra"], list) else 1
                     if toks.count(lim(p)) < n: n = toks.count(lim(p))
