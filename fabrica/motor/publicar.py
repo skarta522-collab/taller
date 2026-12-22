@@ -116,6 +116,10 @@ def aprobar_avisados(E):
     import time
     for k, t in list(E.get("avisados", {}).items()):
         if not t or k in E["aprobados"] or k in E["publicados"] or k in E.get("retirados", []) or k in E.get("no_pasaron", []): continue
+        try:  # 22-dic: un reel retenido por parecerse a otro no se aprueba
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)))); import parecidos
+            if k in parecidos.retenidos(): continue
+        except Exception: pass  # noqa: BLE001
         if time.time() - t < ESPERA: print(f"Esperando: {k} se puede rechazar {int((ESPERA - (time.time() - t)) // 60)} min más"); continue
         E["aprobados"].append(k); print("APROBADO SOLO (nadie lo rechazó en 2 h):", k)
 

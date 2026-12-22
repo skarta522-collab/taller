@@ -18,6 +18,10 @@ CANALES = [  # canal de YouTube, clave de ruta (igual que tiktok_buffer), horas 
 I = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}
 
 
+try:  # 22-dic: reels retenidos por parecerse a otros (temas/retenidos.json)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos; RETENIDOS = parecidos.retenidos()
+except Exception: RETENIDOS = set()  # noqa: BLE001
+
 def titulo_limpio(C, pub, idioma):
     """Título completo (sin cortar con "…"): el juego + el título corto del guion."""
     t = (C.get("titulo") or "").strip().rstrip(".")
@@ -40,7 +44,7 @@ def elegir(V, reservar=2):
     out = []
     for nombre, clave, horas in CANALES:
         libres = [k for k in reversed(list(E.get("publicados", {})))
-                  if "@" not in k and not k.startswith("prueba") and k not in usados and (k + "#" + clave) not in R and filtros[clave](k)
+                  if "@" not in k and not k.startswith("prueba") and k not in usados and k not in RETENIDOS and (k + "#" + clave) not in R and filtros[clave](k)
                   and (os.path.exists(os.path.join(V, k + "_release.txt")) or os.path.exists(os.path.join(V, k + ".mp4")))]
         for n, k in enumerate(libres[reservar:reservar + len(horas)]):
             out.append({"canal": nombre, "ruta": clave, "hora": horas[n], "clave": k}); usados.add(k)

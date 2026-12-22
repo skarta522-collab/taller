@@ -343,9 +343,11 @@ def main():
     # 20-dic (pedido del dueño: "No quiero videos de fondo repetidos. A menos que sean pedacitos muy pequeños."):
     # las tomas de fondo se reparten entre todos los videos del juego y no repiten lo de los reels recientes.
     # Cada idioma lleva su propia cuenta (son canales distintos). Si no queda video libre: rechazado.
-    if not C.get("momentos") and not C.get("animado"):
+    if not C.get("animado"):  # 22-dic: también los reels con momentos marcados pasan por el control de fondos
         import fondos
         fuentes = fondos.traer_fuentes(C, src, bajar_video)
+        if not fuentes and C.get("juego") and not k.startswith("errocode_"):
+            print("RECHAZADO: no hay material libre para el fondo (no uso las tomas fijas del tráiler)"); sys.exit(7)
         if fuentes:
             todo = clips + [[src, T["final"][0], 4.5]]
             nuevos, repetido, reg = fondos.elegir(C, todo, fuentes, k)
@@ -371,6 +373,16 @@ def main():
     json.dump(S, open(f"s_{k}.json", "w"), ensure_ascii=False)
     salida = os.path.join(RAIZ, "salida", f"{k}.mp4")
     run(["python3", os.path.join(RAIZ, "motor", "render.py"), f"s_{k}.json", salida])
+    # 22-dic (el dueño: "No quiero ni un solo más reel que se parezca al otro"): control final sobre el video terminado.
+    if not k.startswith(("errocode_", "prueba_errocode")) and os.environ.get("CONTROL_PARECIDOS", "si") == "si":
+        try:
+            import parecidos
+            H = parecidos.huellas(salida); igual, otro, motivo = parecidos.parecido(k, salida, H)
+            if igual:
+                print("RECHAZADO: se parece a", otro, "-", motivo); os.remove(salida); sys.exit(7)
+            parecidos.anotar(k, salida, H)
+        except SystemExit: raise
+        except Exception as e: print("Control de parecidos no corrió:", str(e)[:100])  # noqa: BLE001
     # copia liviana (< 7 MB) para Drive / WhatsApp
     run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", salida, "-c:v", "libx264", "-b:v", "1050k", "-maxrate", "1300k",
          "-bufsize", "2000k", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", os.path.join(RAIZ, "salida", f"{k}_liviano.mp4")])

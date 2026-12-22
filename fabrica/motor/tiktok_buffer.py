@@ -8,12 +8,16 @@
 # Marca "generado con IA" en TikTok por defecto (voz sintética; pedido del dueño 17-dic). TIKTOK_IA=no la quita.
 # Variables (opcionales): TIKTOK_DESTINOS="nivelpro:game.pass.ultimat64,gamepassbogota:game.pass.ultimat7"
 #   TIKTOK_POR_CORRIDA=1 (cuántos reels por canal en cada corrida)
+
 def t8(t):
     import base64
     return "=?UTF-8?B?" + base64.b64encode(str(t).encode()).decode() + "?="  # 19-dic: sin esto las tildes salían rotas en el celular
 import base64, json, os, sys, time, urllib.error, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from guardar_video import traer
+try:  # 22-dic: reels retenidos por parecerse a otros (temas/retenidos.json)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos; RETENIDOS = parecidos.retenidos()
+except Exception: RETENIDOS = set()  # noqa: BLE001
 
 V = sys.argv[1]; MODO = sys.argv[2] if len(sys.argv) > 2 else "probar"
 KEY = os.environ.get("BUFFER_API_KEY", "")
@@ -148,7 +152,7 @@ def publicar():
     futuro = {p[0] for p in E.get("programados", []) if len(p) > 3 and p[3] > time.time() - 3 * 3600}  # 20-dic: TikTok y YouTube salen mínimo 3 h después de Facebook (horarios distintos)  # 18-dic: programado en FB para más adelante → TikTok espera a esa hora
     for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
         base, _, esp = k.partition("@")
-        if k.startswith("prueba") or k in R or k in futuro: continue
+        if k.startswith("prueba") or k in R or k in futuro or base in RETENIDOS: continue  # 22-dic: los parecidos no salen más
         if esp: continue  # 20-dic: cada cuenta de TikTok recibe los reels propios de su página, nunca la copia de otra
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
@@ -227,7 +231,7 @@ def rutas_yt(E, R, futuro):
         libres = huecos_yt(R, clave); print("YouTube", nombre or "Secretos Gamer", "horas libres:", [time.strftime("%d %H:%M", time.gmtime(t - 5 * 3600)) for t in libres])
         for k in reversed(list(publ)):  # lo más nuevo primero
             if not libres: break
-            if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or not filtro(k): continue
+            if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or k in RETENIDOS or not filtro(k): continue
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
             archivo = traer(V, k)
             if clave == "yt_gamer" and gta6(k):  # 19-dic: el mismo truco ya va a "Secretos de GTA 6": a Secretos Gamer va distinto

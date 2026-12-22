@@ -1038,7 +1038,12 @@ def traducir_hechos(maximo=2):
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
-        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or "vi" not in str(C.get("juego", "")).lower().split()[-1:] or f.endswith(".fallo.json"): continue
+        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or f.endswith(".fallo.json") or C.get("clave", "").startswith(("errocode_", "kratox_")): continue
+        es_gta = "vi" in str(C.get("juego", "")).lower().split()[-1:]
+        try:  # 22-dic: lo retenido por parecerse a otro no se traduce
+            import parecidos
+            if C.get("clave") in parecidos.retenidos(): continue
+        except Exception: pass  # noqa: BLE001
         # 21-dic (el dueño: "Buen rendimiento en árabe", "podrías hacer más en árabe"): primero el idioma con menos
         # guiones esperando; en empate, árabe primero (IDIOMAS_PRIORIDAD).
         prio = [x.strip() for x in os.environ.get("IDIOMAS_PRIORIDAD", "ar,en,de").split(",")]
@@ -1046,6 +1051,11 @@ def traducir_hechos(maximo=2):
         for lg in sorted(IDIOMA_DE, key=lambda x: (espera[x], prio.index(x) if x in prio else 9)):
             if os.environ.get("TRADUCIR_SOLO") and lg not in os.environ["TRADUCIR_SOLO"].split(","): continue
             nombre, pag, voces, cierre, serie = IDIOMA_DE[lg]
+            # 22-dic (el dueño: "en árabe ... podemos subir los reels de otros juegos ... para hacer pruebas"): el canal árabe
+            # recibe también otros juegos; inglés y alemán siguen solo con GTA 6.
+            if not es_gta:
+                if lg != "ar": continue
+                cierre, serie = "اشترك لمزيد من أسرار الألعاب.", "أسرار الألعاب"
             clave = f"{lg}_{C['clave']}"
             if clave in ya or hechos >= maximo: continue
             pal = [e["palabra"] if isinstance(e["palabra"], str) else e["palabra"][0] for e in C.get("escenas", [])]

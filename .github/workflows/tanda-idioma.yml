@@ -2,6 +2,8 @@ name: Tanda en un idioma (a pedido)
 # 21-dic-2026 (el dueño: "Buen rendimiento en árabe ... podrías hacer más en árabe"): traduce los mejores trucos de GTA 6
 # y arma reels solo para ese canal, con fondos nuevos de la despensa (sin repetir el fondo del reel original).
 on:
+  schedule:
+    - cron: "40 14 * * *"   # 22-dic: 9:40 am Bogotá, todos los días: 4 reels en árabe (el dueño: árabe es lo que mejor rinde)
   workflow_dispatch:
     inputs:
       paginas: { description: "gta6ar, gta6secrets o gta6de", required: true, default: gta6ar }
@@ -13,4 +15,4 @@ jobs:
   tanda:
     uses: ./.github/workflows/armar.yml
     secrets: inherit
-    with: { trabajo: piloto, cantidad: "${{ inputs.cantidad }}", paginas: "${{ inputs.paginas }}", traducir_solo: "${{ inputs.idioma }}", traducir: "8" }
+    with: { trabajo: piloto, cantidad: "${{ inputs.cantidad || '4' }}", paginas: "${{ inputs.paginas || 'gta6ar' }}", traducir_solo: "${{ inputs.idioma || 'ar' }}", traducir: "8" }
