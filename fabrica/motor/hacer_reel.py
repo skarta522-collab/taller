@@ -176,6 +176,11 @@ def main():
         sys.path.insert(0, os.path.join(RAIZ, "motor")); import voz_limpia
         malos = voz_limpia.problemas(C["texto"], idioma)
         if idioma == "ar" and malos: sys.exit("GUION ÁRABE RECHAZADO: " + "; ".join(malos))
+        import revisor_texto  # 22-dic: instrucciones coladas, idiomas mezclados, frases cortadas, venta en YouTube
+        YT_PAG = ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es")
+        malos_t = revisor_texto.problemas(re.sub(r"\.\.+", ".", C["texto"]), idioma, C.get("pagina") in YT_PAG)
+        if malos_t: print("GUION CON TEXTO DAÑADO:", "; ".join(malos_t)); sys.exit(8)
+        C["texto"] = re.sub(r"(?<!\.)\.\.(?!\.)", ".", C["texto"])
         dicho, mapa_voz = voz_limpia.preparar(C["texto"], idioma)
         if idioma == "es" and re.search(r"\bKratox\b", dicho):
             dicho = re.sub(r"\bKratox\b", "Crátox", dicho); mapa_voz["Crátox"] = "Kratox"

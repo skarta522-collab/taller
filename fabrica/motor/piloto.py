@@ -961,6 +961,9 @@ def uno(pagina="nivelpro"):
                     C["animado"] = anim; C["experimento_fondo"] = "animado_por_fondo_repetido"
                     json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("Fondo repetido: lo hago con imágenes animadas propias."); continue
             except Exception as e: print("Respaldo animado falló:", str(e)[:100])  # noqa: BLE001
+        if r.returncode == 8:  # 22-dic: texto dañado (revisor_texto): no se reintenta, se aparta para rehacer el guion
+            os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".texto_malo.json"))
+            print("TEXTO DAÑADO", C["clave"]); return ""
         if r.returncode == 7:  # 20-dic: fondo repetido: no se reintenta; el guion queda en la cola para otro día
             C["fondo_espera"] = time.time(); json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
             print("Fondo repetido: dejo", C["clave"], "en la cola para cuando haya video libre."); return ""
@@ -971,6 +974,10 @@ def uno(pagina="nivelpro"):
     shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
     shutil.rmtree(os.path.join(RAIZ, "reels", "escenas", C["clave"]), ignore_errors=True)  # 20-dic: escenas ya usadas
     pub = ordenar_pie(C.get("publicacion") or (C["titulo"] + ". Guarda este video para cuando lo intentes."), C.get("texto", ""))
+    try:  # 22-dic: limpia Fuentes repetido, letras raras, relleno y (en YouTube) venta y hashtags de páginas
+        import revisor_texto
+        pub = revisor_texto.limpiar_publicacion(pub, C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es"))
+    except Exception as e: print("revisor de texto:", str(e)[:80])  # noqa: BLE001
     fc = os.path.join(RAIZ, "salida", C["clave"] + "_creditos.txt")  # 20-dic: créditos de cada fuente del fondo
     if os.path.exists(fc) and open(fc).read().strip():
         pub += "\nCréditos de video: " + "; ".join(x for x in open(fc).read().split("\n") if x.strip()) + "."
@@ -1121,6 +1128,7 @@ def poner_meta(f):
     import zlib
     C = json.load(open(f))
     if C.get("tipo") != "truco" or C.get("idioma") or C.get("meta_likes") or zlib.crc32(C["clave"].encode()) % 3: return
+    if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar") or C.get("rehecho_de"): return  # 22-dic: en YouTube sin meta de me gusta
     pc = C.get("palabra_cierre", "Juega")
     if pc not in C.get("texto", ""): return
     i = C["texto"].rfind(pc)
