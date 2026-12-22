@@ -191,6 +191,14 @@ def huella(f, t):
     except Exception: return None  # noqa: BLE001
 
 
+def _luz(f, t):
+    try:
+        b = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % max(0, t), "-i", f, "-frames:v", "1", "-vf", "scale=32:18,format=gray",
+                            "-f", "rawvideo", "-"], capture_output=True, timeout=30).stdout
+        return sum(b) / max(len(b), 1)
+    except Exception: return 255  # noqa: BLE001
+
+
 def _parecida(h, H):
     return h is not None and any(bin(h ^ x).count("1") <= int(os.environ.get("FONDOS_HUELLA", "6")) for x in H)
 
@@ -242,6 +250,7 @@ def elegir(C, clips, fuentes, clave):
                     intentos += 1
                     hs = [huella(f, s + 0.4), huella(f, s + L / 2)]
                     if any(_parecida(h, H + mios_h) for h in hs): c = L
+                    elif n_toma == 0 and _luz(f, s + 0.3) < 45: c = L  # 22-dic: el arranque tiene que verse claro en el celular
                     else:
                         mejor = (c, fid_, f, s, hs); break
                 if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s, [])

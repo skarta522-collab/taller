@@ -12,29 +12,48 @@ import glob, json, os, re, subprocess, sys, time
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REG = os.path.join(RAIZ, "temas", "huellas_reels")
 RET = os.path.join(RAIZ, "temas", "retenidos.json")
-INI = (0.3, 1.2, 2.5)
+INI = (0.3, 0.8, 1.4, 2.0, 2.8)
 CUERPO = 10
-UMBRAL = int(os.environ.get("PARECIDO_BITS", "8"))
+UMBRAL = int(os.environ.get("PARECIDO_BITS", "10"))
 
 
 def _dur(f):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
 
 
-def _h(f, t):
-    b = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % t, "-i", f, "-frames:v", "1",
-                        "-vf", "crop=iw:ih*0.6:0:ih*0.2,scale=9:8,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
-    if len(b) < 72: return None
-    v = 0
-    for y in range(8):
-        for x in range(8): v = (v << 1) | (1 if b[y * 9 + x] > b[y * 9 + x + 1] else 0)
-    n = bin(v).count("1")
-    return None if n < 6 or n > 58 else v  # cuadro casi plano (negro): no dice nada
+def _bandas(f, t):
+    """22-dic: dos huellas por cuadro, de la franja de arriba (15-45 %) y la de abajo (60-88 %), sin el centro donde va el
+    cartel "TRUCO PARA" y los textos: así la MISMA toma con otro cartel cuenta como repetida. También la luz del cuadro."""
+    out = []
+    for y0, y1 in ((0.15, 0.45), (0.60, 0.88)):
+        b = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % t, "-i", f, "-frames:v", "1",
+                            "-vf", f"crop=iw:ih*{y1 - y0:.2f}:0:ih*{y0:.2f},scale=9:8,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+        if len(b) < 72 or sum(b[:72]) / 72 < 30: out.append(None); continue  # franja casi negra: no sirve para comparar
+        v = 0
+        for y in range(8):
+            for x in range(8): v = (v << 1) | (1 if b[y * 9 + x] > b[y * 9 + x + 1] else 0)
+        n = bin(v).count("1")
+        out.append(None if n < 6 or n > 58 else v)
+    return out
+
+
+def _luz(f, t):
+    b = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % t, "-i", f, "-frames:v", "1", "-vf", "scale=32:56,format=gray",
+                        "-f", "rawvideo", "-"], capture_output=True, timeout=60).stdout
+    return round(sum(b) / max(len(b), 1), 1) if b else 0
 
 
 def huellas(video):
     d = _dur(video)
-    return {"ini": [_h(video, t) for t in INI], "cuerpo": [_h(video, d * (i + 0.5) / CUERPO) for i in range(CUERPO)], "dur": round(d, 1)}
+    return {"ini": [_bandas(video, t) for t in INI], "cuerpo": [_bandas(video, d * (i + 0.5) / CUERPO) for i in range(CUERPO)],
+            "luz": [_luz(video, t) for t in (0.3, 1.0, 2.0)], "dur": round(d, 1), "v": 2}
+
+
+def arranque_flojo(H):
+    """Arranque que no se entiende en el celular: casi sin luz (pantalla negra, letras de tráiler sobre negro)."""
+    L = H.get("luz") or []
+    if L and sum(1 for x in L if x < 38) >= 2: return f"arranque oscuro (luz {L})"
+    return ""
 
 
 def _todas():
@@ -47,23 +66,32 @@ def _todas():
     return out
 
 
-def _cerca(a, b): return a is not None and b is not None and bin(a ^ b).count("1") <= UMBRAL
+def _cerca(a, b):
+    """a y b son pares [arriba, abajo] (o un número suelto en huellas viejas)."""
+    if a is None or b is None: return False
+    if isinstance(a, int) or isinstance(b, int):
+        return isinstance(a, int) and isinstance(b, int) and bin(a ^ b).count("1") <= UMBRAL - 2
+    ok = [bin(x ^ y).count("1") <= UMBRAL for x, y in zip(a, b) if x is not None and y is not None]
+    return len(ok) >= 1 and all(ok)
 
 
 def comparar(H, O):
-    """¿H se parece a O? Arranque: 2 de 3 cuadros iguales. Cuerpo: 4 o más de 10 cuadros con un gemelo en el otro."""
-    ini = sum(1 for a, b in zip(H["ini"], O["ini"]) if _cerca(a, b))
-    if ini >= 2: return "mismo arranque (portada)"
-    cu = sum(1 for a in H["cuerpo"] if any(_cerca(a, b) for b in O["cuerpo"] + O["ini"]))
-    if cu >= 4: return f"{cu} de {CUERPO} tomas iguales"
+    """¿H se parece a O? Arranque: 2 cuadros de los primeros 3 s iguales a CUALQUIER cuadro del otro (misma toma aunque
+    salga un poco más tarde o con otro cartel). Cuerpo: 3 o más de 10 tomas con gemelo en el otro."""
+    todo_o = (O.get("ini") or []) + (O.get("cuerpo") or [])
+    ini = sum(1 for a in H["ini"] if any(_cerca(a, b) for b in todo_o))
+    if ini >= 2: return "mismo arranque (misma toma)"
+    cu = sum(1 for a in H["cuerpo"] if any(_cerca(a, b) for b in todo_o))
+    if cu >= 3: return f"{cu} de {CUERPO} tomas iguales"
     return ""
 
 
 def parecido(k, video, H=None):
     H = H or huellas(video)
-    base = re.sub(r"_v\d+$", "", k)
+    flojo = arranque_flojo(H)
+    if flojo: return True, "", flojo
     for otro, O in _todas().items():
-        if otro == k: continue
+        if otro == k: continue  # la versión nueva (_v2) SÍ se compara con su original: debe verse distinta
         m = comparar(H, O)
         if m: return True, otro, m
     return False, "", ""
