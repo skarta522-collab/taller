@@ -367,6 +367,9 @@ def para_reel(juego, texto, n=10, excluir=()):
     W = norm(texto)
     U = usados_recientes()
     cand = [x for x in I if x["id"] not in U and x["id"] not in excluir and (g == "gta6" or (nj and nj & norm(x.get("juego"))))]
+    parte = os.environ.get("DESPENSA_PARTE", "")  # 22-dic: tandas en paralelo: cada una usa su parte de la despensa (no chocan)
+    if re.match(r"^\d+/\d+$", parte):
+        import zlib; i, n = map(int, parte.split("/")); cand = [x for x in cand if zlib.crc32(x["id"].encode()) % n == i]
     for x in cand:
         x["_puntos"] = len(W & norm(" ".join(x.get("palabras", []) + list(x.get("etiquetas", {}).values()))))
     cand.sort(key=lambda x: (-x["_puntos"], 0 if x.get("propio") else 1, random.random()))

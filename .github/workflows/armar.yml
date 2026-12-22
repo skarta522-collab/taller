@@ -10,6 +10,7 @@ on:
       paginas: { type: string, required: false, default: "" }        # 21-dic: tanda solo para unas páginas (p. ej. gta6ar)
       traducir_solo: { type: string, required: false, default: "" }  # 21-dic: traducir solo a estos idiomas (p. ej. ar)
       traducir: { type: string, required: false, default: "6" }
+      parte: { type: string, required: false, default: "" }          # 22-dic: parte de la despensa (p. ej. 0/3) para tandas en paralelo
 permissions:
   contents: read
 jobs:
@@ -66,6 +67,7 @@ jobs:
           PAGINAS_ROTACION: ${{ inputs.paginas }}
           TRADUCIR_SOLO: ${{ inputs.traducir_solo }}
           TRADUCIR_POR_CORRIDA: ${{ inputs.traducir }}
+          DESPENSA_PARTE: ${{ inputs.parte }}
           DESPENSA_TOKEN: ${{ secrets.FABRICA_LLAVE }}   # 21-dic: leer la despensa de clips (Release privada)
         run: |
           case "$TRABAJO" in
