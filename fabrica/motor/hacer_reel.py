@@ -145,6 +145,7 @@ def voz_kokoro(texto, nombre, salida, palabras):
 
 def main():
     C = json.load(open(sys.argv[1]))
+    C["titulo"] = re.sub(r"\s*#\d+\b", "", C.get("titulo", "")).strip()  # 22-dic: sin "#8" sin sentido en el título
     # 19-dic (pedido del dueño): todos los reels cierran invitando a seguir/suscribirse, antes del cierre de siempre
     if not C.get("idioma") and C.get("palabra_cierre", "Juega") in C["texto"] and "Síguenos" not in C["texto"]:
         pc = C.get("palabra_cierre", "Juega"); i = C["texto"].rfind(pc)
@@ -291,9 +292,19 @@ def main():
         # 19-dic: Montserrat no tiene letras árabes; en árabe va DejaVu y las letras se unen bien (text_shaping, con harfbuzz)
         fuentes = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",) if C.get("idioma") == "ar" else (os.path.expanduser("~/.fonts/Montserrat-ExtraBold.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
         fuente = next((f for f in fuentes if os.path.exists(f)), "")
+        tam = 30  # 22-dic: el rótulo se achica hasta caber en el ancho (antes salía cortado: "ÜDEN VON VICE COUNTY · ROTES GEBÄUD")
+        try:
+            from PIL import ImageFont
+            txt = open(f"etq{i}.txt").read()
+            while tam > 16 and ImageFont.truetype(fuente, tam).getlength(txt) > 650: tam -= 1
+            if ImageFont.truetype(fuente, tam).getlength(txt) > 650:  # ni así cabe: se acorta por palabras
+                pal = txt.split()
+                while pal and ImageFont.truetype(fuente, tam).getlength(" ".join(pal) + "…") > 650: pal.pop()
+                open(f"etq{i}.txt", "w").write(" ".join(pal).rstrip(" ·,") + "…")
+        except Exception as e: print("Rótulo sin medir:", str(e)[:60])  # noqa: BLE001
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", crudo, "-vf",
              "scale=680:500:force_original_aspect_ratio=increase,crop=680:500,"
-             f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize=30:fontcolor=0x39FF88:x=(w-tw)/2:y=455" + (":text_shaping=1," if C.get("idioma") == "ar" else ",") +
+             f"drawbox=x=0:y=440:w=680:h=60:color=black@0.72:t=fill,drawtext=fontfile={fuente}:textfile=etq{i}.txt:fontsize={tam}:fontcolor=0x39FF88:x=(w-tw)/2:y=(470-th/2)" + (":text_shaping=1," if C.get("idioma") == "ar" else ",") +
              "pad=692:512:6:6:white", "-frames:v", "1", f"foto{i}.png"])
         if marca:  # 18-dic: mapa de una guía: el punto queda en el centro; se marca grande para que se vea en el celular
             from PIL import Image, ImageDraw

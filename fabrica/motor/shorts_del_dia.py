@@ -24,7 +24,7 @@ except Exception: RETENIDOS = set()  # noqa: BLE001
 
 def titulo_limpio(C, pub, idioma):
     """Título completo (sin cortar con "…"): el juego + el título corto del guion."""
-    t = (C.get("titulo") or "").strip().rstrip(".")
+    t = re.sub(r"\s*#\d+\b", "", (C.get("titulo") or "")).strip().rstrip(".")
     j = "GTA 6" if "gta6" in C.get("clave", "") or "grand_theft_auto_vi" in C.get("clave", "") else (C.get("juego") or "")
     if not t:
         t = re.split(r"(?<=[?.!])\s", pub.strip())[0]

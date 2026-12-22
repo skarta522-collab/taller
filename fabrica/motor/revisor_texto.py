@@ -25,7 +25,8 @@ VENTA = re.compile(r"whats ?app|nivel ?pro|kratox|\b3[12]\d[ ]?\d{3}[ ]?\d{4}\b|
                    r"deiner konsole|on your console or pc|activado en minutos|"
                    r"juega los mejores juegos|spiel\w* die besten|play the best games", re.I)
 HASH_VENTA = re.compile(r"\s*#(Kratox\w*|NivelPro|GamingColombia|GamePass\w*|KratoxGames)\b", re.I)
-RELLENO = [r"¿Quién se atreve al mar\?", r"🎯?\s*Meta:[^\n]*", r"[^.!?\n]*\b(\d+|cien|hundert|hundred)\s*(me gusta|likes)[^.!?\n]*[.!?]?"]
+RELLENO = [r"[^.!?\n]*\b(patch\w*|gepatcht|parche\w*|lo arreglen|corrijan)\b[^.!?\n]*[.!?]?",  # 22-dic: "antes de que Rockstar lo parchee" sin fuente
+           r"¿Quién se atreve al mar\?", r"🎯?\s*Meta:[^\n]*", r"[^.!?\n]*\b(\d+|cien|hundert|hundred)\s*(me gusta|likes)[^.!?\n]*[.!?]?"]
 # palabras muy españolas que no deberían salir en otros idiomas
 ES = re.compile(r"\b(Cierrenos|escríbenos|síguenos|guarda este video|para que no pierdas|"
                 r"juega|mira|truco|también|porque|cuando|donde)\b", re.I)
@@ -98,3 +99,34 @@ if __name__ == "__main__":
     print("guion:", problemas(C.get("texto", ""), C.get("idioma", "es"), yt) or "bien")
     print("publicación limpia:", limpiar_publicacion(C.get("publicacion", ""), yt))
     print("publicación:", problemas(limpiar_publicacion(C.get("publicacion", ""), yt), C.get("idioma", "es"), yt, guion=False) or "bien")
+
+
+# 22-dic (el coordinador: "los créditos van en español en un canal alemán"): créditos y avisos en el idioma del canal.
+_CRED = [  # (español, inglés, alemán, árabe) — los más largos primero
+    ("Contenido creado bajo las Game Content Usage Rules de Microsoft; no está respaldado ni afiliado a Microsoft.",
+     "Created under Microsoft's Game Content Usage Rules; not endorsed by or affiliated with Microsoft.",
+     "Erstellt gemäß den Game Content Usage Rules von Microsoft; nicht von Microsoft unterstützt oder mit Microsoft verbunden.",
+     "تم إنشاؤه وفق قواعد استخدام محتوى الألعاب من Microsoft، وهو غير معتمد من Microsoft ولا تابع لها."),
+    ("Contenido no oficial de fans; no está respaldado por CD PROJEKT RED.", "Unofficial fan content; not endorsed by CD PROJEKT RED.",
+     "Inoffizieller Fan-Inhalt; nicht von CD PROJEKT RED unterstützt.", "محتوى غير رسمي من المعجبين، وغير معتمد من CD PROJEKT RED."),
+    ("No está respaldado por Riot Games y no refleja sus opiniones. Riot Games y sus propiedades son marcas de Riot Games, Inc.",
+     "Not endorsed by Riot Games and does not reflect its views. Riot Games and all associated properties are trademarks of Riot Games, Inc.",
+     "Nicht von Riot Games unterstützt und spiegelt nicht dessen Ansichten wider. Riot Games und alle zugehörigen Marken gehören Riot Games, Inc.",
+     "غير معتمد من Riot Games ولا يعبّر عن آرائها. Riot Games وجميع ممتلكاتها علامات تجارية لشركة Riot Games, Inc."),
+    ("Tráiler oficial (canal oficial del juego en YouTube)", "Official trailer (the game's official YouTube channel)",
+     "Offizieller Trailer (offizieller YouTube-Kanal des Spiels)", "العرض الرسمي (قناة اللعبة الرسمية على YouTube)"),
+    ("Tráiler oficial (tienda Xbox)", "Official trailer (Xbox Store)", "Offizieller Trailer (Xbox Store)", "العرض الرسمي (متجر Xbox)"),
+    ("Tráiler oficial (tienda Steam)", "Official trailer (Steam store)", "Offizieller Trailer (Steam-Shop)", "العرض الرسمي (متجر Steam)"),
+    ("Gameplay propio grabado en Xbox", "Our own gameplay recorded on Xbox", "Eigenes Gameplay, auf Xbox aufgenommen", "لقطات لعب خاصة بنا مسجّلة على Xbox"),
+    ("Video de Pexels", "Video from Pexels", "Video von Pexels", "فيديو من Pexels"),
+    ("Video de Pixabay", "Video from Pixabay", "Video von Pixabay", "فيديو من Pixabay"),
+    ("Créditos de video:", "Video credits:", "Videoquellen:", "مصادر الفيديو:"),
+    ("Tráiler oficial", "Official trailer", "Offizieller Trailer", "العرض الرسمي"),
+]
+
+
+def traducir_creditos(pub, idioma):
+    i = {"en": 1, "de": 2, "ar": 3}.get(idioma)
+    if not i: return pub
+    for fila in _CRED: pub = pub.replace(fila[0], fila[i])
+    return pub

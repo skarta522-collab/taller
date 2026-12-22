@@ -986,6 +986,9 @@ def uno(pagina="nivelpro"):
         import fuentes; av = fuentes.aviso(jt)
         if av and av not in pub: pub += "\n" + av
     except Exception as e: print("Aviso de editora no puesto:", str(e)[:60])  # noqa: BLE001
+    try:  # 22-dic: créditos y avisos en el idioma del canal
+        import revisor_texto; pub = revisor_texto.traducir_creditos(pub, C.get("idioma"))
+    except Exception as e: print("Créditos sin traducir:", str(e)[:60])  # noqa: BLE001
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_publicacion.txt"), "w") as o: o.write(pub + "\n")
     with open(os.path.join(RAIZ, "salida", C["clave"] + "_pagina.txt"), "w") as o: o.write(C.get("pagina", "nivelpro") + "\n")
     print("HECHO", C["clave"]); return C["clave"]
@@ -1156,7 +1159,7 @@ def serie_y_comentario(f):
                 H = json.load(open(x))
                 if H.get("tipo") == "truco" and "vi" in str(H.get("juego", "")).lower().split()[-1:] and H.get("idioma") == C.get("idioma"): n += 1
             except Exception: pass  # noqa: BLE001
-        C["numero"] = n; C["titulo"] = f"{C['titulo']} #{n}"; cambio = True
+        C["numero"] = n; cambio = True  # 22-dic: el número ya no va en el título (el coordinador: "#8" sin sentido)
     if cambio: json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
 
 def meta_cumplida():

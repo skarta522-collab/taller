@@ -13,6 +13,8 @@ TOLERA = float(os.environ.get("FONDOS_TOLERA", "1.0"))       # segundos repetido
 GTA = "Grand Theft Auto VI"
 _ETIQ = {}  # 21-dic: palabras de lo que se ve en cada pedacito de la despensa
 _CRED = {}  # crédito de cada video de creador usado (lo pide su dueño)
+_ESC = {}  # 22-dic: de qué video original y segundo sale cada pedacito (para no repetir la misma escena en un reel)
+MAX_ESCENA = int(os.environ.get("FONDOS_MAX_ESCENA", "2"))  # tomas de una misma escena en un mismo reel (el coordinador: 2 como máximo)
 
 
 def juego_de(C):
@@ -89,6 +91,7 @@ def traer_fuentes(C, principal, bajar):
                     if not os.path.exists(f): despensa_clips.bajar_pedacito(x, f)
                     if con_audio(f):
                         out.append(("despensa:" + x["id"], f, [(0.0, round(dur(f) - 0.05, 2))]))
+                        _ESC["despensa:" + x["id"]] = (x.get("fuente", x["id"]), float(x.get("a", 0)))
                         _CRED["despensa:" + x["id"]] = x.get("credito", ""); _ETIQ["despensa:" + x["id"]] = " ".join(x.get("palabras", []) + list(x.get("etiquetas", {}).values()))
                 except Exception as e: print("Despensa: no bajó un pedacito:", str(e)[:80])  # noqa: BLE001
             print("Despensa: pedacitos para este reel:", len(out))
@@ -203,6 +206,16 @@ def _parecida(h, H):
     return h is not None and any(bin(h ^ x).count("1") <= int(os.environ.get("FONDOS_HUELLA", "6")) for x in H)
 
 
+def _misma_escena(fid_, s, hs, mio):
+    """Cuántas tomas ya elegidas en este reel son de la misma escena: mismo video original a menos de 30 s, o imagen
+    muy parecida (misma fiesta, mismo lugar aunque cambie el encuadre)."""
+    o, t = _ESC.get(fid_, (fid_, 0.0)); t += s; n = 0
+    for m in mio:
+        o2, t2 = _ESC.get(m[0], (m[0], 0.0)); t2 += m[1]
+        if (o == o2 and abs(t - t2) < 30) or any(a is not None and b is not None and bin(a ^ b).count("1") <= 14 for a in hs for b in m[3]): n += 1
+    return n
+
+
 def _palabras(t):
     return set(re.sub(r"[^a-záéíóúñ0-9]+", " ", (t or "").lower()).split()) - {"de", "la", "el", "en", "y", "a", "que", "los", "las", "un", "una", "con", "por", "para", "del", "al", "se", "tu", "te", "es", "lo"}
 
@@ -251,11 +264,13 @@ def elegir(C, clips, fuentes, clave):
             rnd.shuffle(cand)
             for s in cand:
                 c = _cruce(s, s + L, usado.get(fid_, []) + [(m[1], m[2]) for m in mio if m[0] == fid_])
-                if c <= TOLERA and intentos < 25:  # huella de imagen: misma toma desde otra dirección = repetida
+                if c <= TOLERA and intentos >= 25: c = L  # 22-dic: sin revisar la imagen no se acepta (antes pasaba sin control)
+                elif c <= TOLERA:  # huella de imagen: misma toma desde otra dirección = repetida
                     intentos += 1
                     hs = [huella(f, s + 0.4), huella(f, s + L / 2)]
                     if any(_parecida(h, H + mios_h) for h in hs): c = L
                     elif n_toma == 0 and _luz(f, s + 0.3) < 45: c = L  # 22-dic: el arranque tiene que verse claro en el celular
+                    elif _misma_escena(fid_, s, hs, mio) >= MAX_ESCENA: c = L  # 22-dic: máximo 2 tomas de la misma escena por reel
                     else:
                         mejor = (c, fid_, f, s, hs); break
                 if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s, [])
