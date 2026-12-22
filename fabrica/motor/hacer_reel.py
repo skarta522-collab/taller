@@ -411,10 +411,11 @@ def main():
     if not k.startswith(("errocode_", "prueba_errocode")) and os.environ.get("CONTROL_PARECIDOS", "si") == "si":
         try:
             import parecidos
-            H = parecidos.huellas(salida); igual, otro, motivo = parecidos.parecido(k, salida, H)
+            H = parecidos.huellas(salida); mi_id = parecidos.idioma_de(k, C)
+            igual, otro, motivo = parecidos.parecido(k, salida, H, mi_id, parecidos.es_youtube(dict(C, clave=k)))
             if igual:
                 print("RECHAZADO: se parece a", otro, "-", motivo); os.remove(salida); sys.exit(7)
-            parecidos.anotar(k, salida, H)
+            parecidos.anotar(k, salida, H, mi_id)
         except SystemExit: raise
         except Exception as e: print("Control de parecidos no corrió:", str(e)[:100])  # noqa: BLE001
     # copia liviana (< 7 MB) para Drive / WhatsApp

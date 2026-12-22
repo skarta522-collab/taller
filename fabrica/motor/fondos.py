@@ -219,8 +219,13 @@ def elegir(C, clips, fuentes, clave):
     juego = (juego_de(C) or "?") + ("|" + C["idioma"] if C.get("idioma") else "")
     R = cargar()
     usado, H = {}, []
+    # 22-dic (Jhossep: "Sí, uno por idioma"): un reel para YouTube puede usar tomas que ya usó un reel de OTRO idioma
+    # (una vez por idioma, cada uno en su canal). Dentro del mismo idioma sigue el bloqueo duro. Facebook igual que antes.
+    import sys as _s; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos as _P
+    mi_idioma, yt = _P.idioma_de(clave, C), _P.es_youtube(dict(C, clave=clave))
     for r in R:
         if r.get("clave") == clave: continue
+        if yt and (r.get("juego", "").split("|")[1] if "|" in r.get("juego", "") else _P.idioma_de(r.get("clave", ""))) != mi_idioma: continue
         usado.setdefault(r["id"], []).append((r["a"], r["b"]))
         H += [x for x in r.get("h", []) if x is not None]
     rnd = random.Random(clave); nuevos, repetido, mio, mios_h = [], 0.0, [], []

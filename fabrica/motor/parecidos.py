@@ -86,20 +86,38 @@ def comparar(H, O):
     return ""
 
 
-def parecido(k, video, H=None):
+YT = ("secretosgamer", "gta6secrets", "gta6de", "gta6ar")
+
+
+def idioma_de(k, C=None):
+    """22-dic: idioma del reel (es, en, de, ar): por su guion o por el prefijo de la clave."""
+    if C and C.get("idioma"): return C["idioma"]
+    m = re.match(r"^(ar|en|de)_", k or "")
+    return m.group(1) if m else "es"
+
+
+def es_youtube(C):
+    return bool(C) and (C.get("pagina") in YT or idioma_de(C.get("clave", ""), C) != "es")
+
+
+def parecido(k, video, H=None, idioma=None, youtube=False):
+    """22-dic (Jhossep: "Sí, uno por idioma"): en YouTube el mismo video puede salir UNA vez por idioma, cada uno en su
+    canal. Si el reel va a YouTube, solo se compara con los reels de su mismo idioma (español = Secretos Gamer y Secretos
+    de GTA 6 juntos, que no comparten). Facebook, Instagram y TikTok siguen comparando con todo."""
     H = H or huellas(video)
     flojo = arranque_flojo(H)
     if flojo: return True, "", flojo
     for otro, O in _todas().items():
         if otro == k: continue  # la versión nueva (_v2) SÍ se compara con su original: debe verse distinta
+        if youtube and idioma and (O.get("idioma") or idioma_de(otro)) != idioma: continue
         m = comparar(H, O)
         if m: return True, otro, m
     return False, "", ""
 
 
-def anotar(k, video, H=None):
+def anotar(k, video, H=None, idioma=None):
     os.makedirs(REG, exist_ok=True)
-    H = H or huellas(video); H["ts"] = time.time()
+    H = H or huellas(video); H["ts"] = time.time(); H["idioma"] = idioma or idioma_de(k)
     json.dump(H, open(os.path.join(REG, re.sub(r"[^\w.-]", "_", k)[:120] + ".json"), "w"))
 
 
