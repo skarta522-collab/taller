@@ -30,7 +30,7 @@ def rehacer(C):
     texto = " ".join(f for f in frases(C["texto"]) if not QUITAR.search(f)) + " " + voz
     N = dict(C)
     N.update({"clave": C["clave"] + "_yt", "texto": texto, "pagina": pagina, "cierre": cierre, "palabra_cierre": palabra,
-              "publicacion": R.limpiar_publicacion(C.get("publicacion", ""), True), "voz_elegida": False,
+              "publicacion": R.limpiar_publicacion(C.get("publicacion", ""), True), "voz_elegida": False, "logo": "vacio.png",
               "rehecho_de": C["clave"], "motivo": "22-dic: versión para YouTube (voz nueva, sin venta, cierre de suscripción)"})
     N.pop("experimento_fondo", None); N.pop("fondo_espera", None)
     low = texto.lower()
