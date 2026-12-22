@@ -25,7 +25,7 @@ SEG = float(os.environ.get("DESPENSA_SEG", "6"))                    # segundos d
 TOPE_MB = {"gta6": 1500, "varios": 1500, "relleno": 800}           # espacio máximo de cada trabajador
 META = {"gta6": 160, "varios": 220, "relleno": 80}                  # pedacitos en stock (~3 días de tandas)
 POR_FUENTE = int(os.environ.get("DESPENSA_POR_FUENTE", "10"))
-MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "9"))
+MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "12"))
 VIEJO_DIAS = 3                                                      # lo usado se borra a los 3 días
 
 
@@ -189,7 +189,15 @@ def fuentes_de(grupo):
         for c in clips_xbox():  # sus clips primero
             if bool(es_gta(c.get("juego"))) == (grupo == "gta6") and c.get("juego"):
                 out.append(("rama:clips-xbox/" + c["archivo"], c["juego"], c.get("titulo") or c["archivo"], "Gameplay propio grabado en Xbox", True))
-        juegos = [GTA] if grupo == "gta6" else [j for j in juegos_pedidos() if not es_gta(j)][:6]
+        # 22-dic (el dueño: "no quiero más reels repetitivos"): además de los juegos de la cola, juegos conocidos en rotación
+        populares = ["Grand Theft Auto V", "Red Dead Redemption 2", "Forza Horizon 5", "Halo Infinite", "Minecraft", "Elden Ring",
+                     "Cyberpunk 2077", "Hogwarts Legacy", "Starfield", "Diablo IV", "Sea of Thieves", "Call of Duty: Black Ops 6",
+                     "Gears of War: Reloaded", "Indiana Jones and the Great Circle", "Assassin's Creed Shadows", "Resident Evil 4",
+                     "Baldur's Gate 3", "DOOM: The Dark Ages", "Fallout 4", "The Witcher 3: Wild Hunt", "Ghost of Tsushima",
+                     "Forza Motorsport", "Microsoft Flight Simulator 2024", "South of Midnight", "Avowed", "Clair Obscur: Expedition 33"]
+        dia = int(time.time() // 86400)
+        rot = [populares[(dia * 5 + i) % len(populares)] for i in range(5)]
+        juegos = [GTA] if grupo == "gta6" else list(dict.fromkeys([j for j in juegos_pedidos() if not es_gta(j)][:4] + rot))
         for j in juegos:
             for cr in fuentes.creadores_de(j):
                 try:
@@ -314,7 +322,9 @@ def trabajar(grupo):
     F = G
     F = a_pedido(grupo, F)  # lo que la fábrica pidió exacto va primero
     nuevos, hechas = [], 0
+    por_juego = {}
     for u, juego, titulo, cred, propio in F:
+        if grupo == "varios" and por_juego.get(juego, 0) >= 2: continue  # 22-dic: variedad de juegos
         if hechas >= MAX_FUENTES or time.time() - t0 > 40 * 60 or len(libres) + len(nuevos) >= META[grupo]: break
         if len(ya.get(u, [])) >= POR_FUENTE * 2: continue
         f = os.path.join(TRAB, "src_" + hashlib.md5(u.encode()).hexdigest()[:10] + ".mp4")
@@ -334,7 +344,7 @@ def trabajar(grupo):
                            "ia": p.get("ia", False), "creado": int(time.time())})
         try: os.remove(f)
         except Exception: pass  # noqa: BLE001
-        hechas += 1
+        hechas += 1; por_juego[juego] = por_juego.get(juego, 0) + 1
     I += nuevos
     guardar_indice(R, grupo, I)
     print(f"DESPENSA {grupo}: +{len(nuevos)} pedacitos nuevos de {hechas} fuentes; quedan {len(libres) + len(nuevos)} sin usar; {round((time.time() - t0) / 60)} min")

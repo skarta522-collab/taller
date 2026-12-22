@@ -919,6 +919,17 @@ def uno(pagina="nivelpro"):
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
     if pagina in IDIOMAS and not propios: print("No hay guiones traducidos para", pagina); return None
+    if len(propios) > 1:  # 22-dic: que una página no muestre dos reels seguidos del mismo juego y el mismo estilo
+        try:
+            ult = [json.load(open(x)) for x in sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime)[-40:] if not x.endswith(".fallo.json")]
+            ult = [c for c in ult if c.get("pagina") == pagina][-2:]
+            ya = {(c.get("juego"), c.get("tipo")) for c in ult}; ya_j = {c.get("juego") for c in ult[-1:]}
+            def _peso(x):
+                try: c = json.load(open(x))
+                except Exception: return 2  # noqa: BLE001
+                return (2 if (c.get("juego"), c.get("tipo")) in ya else 1 if c.get("juego") in ya_j else 0)
+            propios.sort(key=_peso)
+        except Exception as e: print("Orden por variedad no aplicado:", str(e)[:80])  # noqa: BLE001
     if propios: f = propios[0]
     else:
         try: f = guion_desde_tema(pagina)

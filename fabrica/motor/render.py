@@ -81,7 +81,15 @@ def ev(a,b,txt,layer=1,st="S"): L.append(f"Dialogue: {layer},{ts(a)},{ts(b)},{st
 ev(0,main,r"{\pos(360,110)\fad(200,0)}"+S["series"],2,"B")
 ev(0,main,r"{\pos(360,180)\fs46\fad(200,0)}"+S["title"])
 if S.get("portada"):  # 18-dic (su pedido): cartel grande en el primer segundo, p. ej. "TRUCO PARA GTA 6", para enganchar
-    ev(0,1.9,r"{\pos(360,600)\fs78\fscx70\fscy70\t(0,160,\fscx108\fscy108)\t(160,300,\fscx100\fscy100)\fad(0,250)}"+S["portada"],4,"B")
+    # 22-dic (el dueño: ningún reel igual a otro): el cartel se mantiene, pero cambia color, lugar, tamaño y entrada en cada reel
+    import zlib as _z
+    _n=_z.crc32(S.get("key","").encode())
+    _caja=["&H0077FF00","&H0000D7FF","&H00FF8C1E","&H003C14DC","&H00FFFFFF","&H00B400FF","&H0000A5FF"][_n%7]   # verde, amarillo, azul, rojo, blanco, morado, naranja
+    _letra="&H00FFFFFF" if _caja in ("&H003C14DC","&H00FF8C1E","&H00B400FF") else "&H00000000"
+    _y=[600,470,760,540,690][(_n//7)%5]; _fs=[78,70,88,74][(_n//35)%4]; _rot=["","\\frz-4","\\frz3",""][(_n//140)%4]
+    _ent=[r"\fscx70\fscy70\t(0,160,\fscx108\fscy108)\t(160,300,\fscx100\fscy100)", r"\move(-200,%d,360,%d,0,220)"%(_y,_y), r"\move(920,%d,360,%d,0,220)"%(_y,_y), r"\fad(220,0)\fscx130\fscy130\t(0,260,\fscx100\fscy100)"][(_n//560)%4]
+    _pos="" if "\\move" in _ent else r"\pos(360,%d)"%_y
+    ev(0,1.9,"{"+_pos+r"\fs"+str(_fs)+r"\1c"+_letra+r"\3c"+_caja+r"\4c"+_caja+_rot+_ent+r"\fad(0,250)}"+S["portada"],4,"B")
 for c in S.get("cards",[]): ev(c[1],c[2],r"{\pos(360,"+str(c[3] if len(c)>3 else 820)+r")\fs34\fad(120,80)}"+c[0],3,"B")
 ws=[[script[k].upper(),T[k][0]+off,T[k][1]+off] for k in range(len(script))]
 groups=[];cur=[]
