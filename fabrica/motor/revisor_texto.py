@@ -67,6 +67,8 @@ def problemas(texto, idioma="es", youtube=False, guion=True):
         p.append("guion árabe casi sin árabe")
     if guion and t.strip() and t.strip()[-1] not in ".!?…؟»\"')" and not t.strip().endswith(".."):
         p.append("termina sin cerrar la frase")
+    if re.match(r"\s*(¿?\s*recuerdas cuando|remember when|erinnerst du dich|هل تتذكر)", t, re.I):  # 18-dic: él cambió ese gancho
+        p.append("gancho viejo (¿Recuerdas cuando…?)")
     if youtube and VENTA.search(t):
         p.append("venta en YouTube: " + VENTA.search(t).group(0))
     return p
