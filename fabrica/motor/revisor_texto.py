@@ -121,6 +121,7 @@ _CRED = [  # (español, inglés, alemán, árabe) — los más largos primero
     ("Tráiler oficial (tienda Steam)", "Official trailer (Steam store)", "Offizieller Trailer (Steam-Shop)", "العرض الرسمي (متجر Steam)"),
     ("Gameplay propio grabado en Xbox", "Our own gameplay recorded on Xbox", "Eigenes Gameplay, auf Xbox aufgenommen", "لقطات لعب خاصة بنا مسجّلة على Xbox"),
     ("Video de Pexels", "Video from Pexels", "Video von Pexels", "فيديو من Pexels"),
+    ("Ilustraciones propias hechas con IA", "Our own AI-made illustrations", "Eigene, mit KI erstellte Illustrationen", "رسوم توضيحية خاصة بنا مصنوعة بالذكاء الاصطناعي"),
     ("Video de Pixabay", "Video from Pixabay", "Video von Pixabay", "فيديو من Pixabay"),
     ("Créditos de video:", "Video credits:", "Videoquellen:", "مصادر الفيديو:"),
     ("Tráiler oficial", "Official trailer", "Offizieller Trailer", "العرض الرسمي"),

@@ -37,7 +37,7 @@ jobs:
           path: f
       - name: Herramientas gratis
         run: |
-          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null 2>&1
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core tesseract-ocr > /dev/null 2>&1
           pip install -q edge-tts yt-dlp pillow numpy faster-whisper > /dev/null 2>&1   # 22-dic: faster-whisper = inspector de voz
           if [ "${{ inputs.trabajo }}" = escenas ]; then pip install -q torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1; pip install -q transformers > /dev/null 2>&1; fi
           mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null

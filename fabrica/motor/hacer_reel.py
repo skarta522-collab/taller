@@ -346,6 +346,8 @@ def main():
 
     # 20-dic (prueba aprobada por el dueño): "imágenes animadas": el fondo son ilustraciones nuevas que se mueven
     # (zoom que entra o sale, paneo a un lado) y cambian en la palabra que dice la voz. Sin tráiler.
+    try: os.remove(os.path.join(RAIZ, "salida", k + "_creditos.txt"))  # 22-dic: créditos solo de lo que de verdad se usa en ESTE intento
+    except OSError: pass
     if C.get("animado"):
         A = []
         for x in C["animado"]:
@@ -387,6 +389,8 @@ def main():
         run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", "anim.txt", "-c", "copy", "animado.mp4"])
         clips = [["animado.mp4", 0, round(princ, 3)]]; fin_bg = ["animado.mp4", max(0.0, dur("animado.mp4") - 4.6)]
         print("Reel animado:", len(partes_anim), "escenas propias con movimiento")
+        try: open(os.path.join(RAIZ, "salida", k + "_creditos.txt"), "w").write("Ilustraciones propias hechas con IA")
+        except Exception: pass  # noqa: BLE001
     # 20-dic (pedido del dueño: "No quiero videos de fondo repetidos. A menos que sean pedacitos muy pequeños."):
     # las tomas de fondo se reparten entre todos los videos del juego y no repiten lo de los reels recientes.
     # Cada idioma lleva su propia cuenta (son canales distintos). Si no queda video libre: rechazado.

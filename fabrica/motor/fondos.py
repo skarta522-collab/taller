@@ -206,6 +206,24 @@ def _parecida(h, H):
     return h is not None and any(bin(h ^ x).count("1") <= int(os.environ.get("FONDOS_HUELLA", "6")) for x in H)
 
 
+PRENSA = re.compile(r"EUROGAMER|\bIGN\b|GAMESPOT|PC ?GAMER|POLYGON|GAME ?INFORMER|DESTRUCTOID|VG247|GAMESRADAR|KOTAKU|\bTHE ?VERGE|"
+                    r"\d ?/ ?10\b|\d ?/ ?5\b|GAME OF THE YEAR|\bGOTY\b|AWARD|NOMINEE|ESRB|PEGI|RATED|PRE-?ORDER|WISHLIST|AVAILABLE NOW|"
+                    r"COMING SOON|OUT NOW|\bWWW\.|\.COM\b|©|®|™|ALL RIGHTS RESERVED|“|”", re.I)
+
+
+def _cartel(f, t):
+    """22-dic: cartel de prensa, logo o texto del tráiler en la toma (lee el texto con tesseract si está instalado)."""
+    import shutil as _sh
+    if not _sh.which("tesseract"): return False
+    try:
+        png = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % max(0, t), "-i", f, "-frames:v", "1", "-vf", "scale=960:-2,format=gray",
+                              "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=30).stdout
+        txt = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"], input=png, capture_output=True, timeout=30).stdout.decode("utf-8", "ignore")
+        palabras = re.findall(r"[A-Za-z]{4,}", txt)
+        return bool(PRENSA.search(txt)) or len(palabras) >= 6  # mucho texto escrito = cartel, no juego
+    except Exception: return False  # noqa: BLE001
+
+
 def _misma_escena(fid_, s, hs, mio):
     """Cuántas tomas ya elegidas en este reel son de la misma escena: mismo clip propio (cada clip de Xbox es una escena),
     mismo tráiler a menos de 10 s (sus escenas cambian cada pocos segundos), o imagen
@@ -272,6 +290,8 @@ def elegir(C, clips, fuentes, clave):
                     if any(_parecida(h, H + mios_h) for h in hs): c = L
                     elif n_toma == 0 and _luz(f, s + 0.3) < 45: c = L  # 22-dic: el arranque tiene que verse claro en el celular
                     elif _misma_escena(fid_, s, hs, mio) >= MAX_ESCENA: c = L  # 22-dic: máximo 2 tomas de la misma escena por reel
+                    elif min(_luz(f, s + L / 2), _luz(f, s + max(L - 0.3, 0.1))) < 24: c = L  # 22-dic: nada casi negro (fundidos, carteles de prensa y logos del tráiler)
+                    elif not str(fid_).startswith("rama:") and (_cartel(f, s + L / 2) or _cartel(f, s + 0.3)): c = L  # 22-dic: sin carteles de prensa ni logos
                     else:
                         mejor = (c, fid_, f, s, hs); break
                 if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s, [])
