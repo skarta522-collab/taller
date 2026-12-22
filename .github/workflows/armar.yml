@@ -78,6 +78,11 @@ jobs:
             escenas) cmd="python3 motor/escenas.py despensa $N" ;;
             *) echo "Trabajo desconocido"; exit 1 ;;
           esac
+          # 22-dic: dos tandas murieron con "shutdown signal" (código 143) sin dejar rastro: se libera disco, se pone
+          # memoria de intercambio y se anota cada 30 s cuánta memoria y disco quedan (solo números, nada del registro).
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo fallocate -l 6G /swapextra 2>/dev/null && sudo chmod 600 /swapextra && sudo mkswap /swapextra >/dev/null && sudo swapon /swapextra || true
+          ( while true; do echo "RECURSOS $(date -u +%H:%M:%S) memoria $(free -m | awk '/Mem/{print $3"/"$2" MB"}') intercambio $(free -m | awk '/Swap/{print $3"/"$2" MB"}') disco libre $(df -h / | awk 'NR==2{print $4}') último: $(grep -aE '^(HECHO|LISTO|FALLO|Intento|TEXTO|Fondo)' /tmp/registro_taller_$TRABAJO.txt 2>/dev/null | tail -1 | cut -c1-80)"; sleep 30; done ) &
           set +e; GITHUB_OUTPUT=/tmp/salida_paso.txt $cmd > /tmp/registro_taller_$TRABAJO.txt 2>&1; st=$?; set -e
           echo "Resumen:"
           grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ESCENAS|Escenas hechas|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló)" /tmp/registro_taller_$TRABAJO.txt \
