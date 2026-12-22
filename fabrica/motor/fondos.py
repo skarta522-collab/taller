@@ -207,12 +207,13 @@ def _parecida(h, H):
 
 
 def _misma_escena(fid_, s, hs, mio):
-    """Cuántas tomas ya elegidas en este reel son de la misma escena: mismo video original a menos de 30 s, o imagen
+    """Cuántas tomas ya elegidas en este reel son de la misma escena: mismo clip propio (cada clip de Xbox es una escena),
+    mismo tráiler a menos de 10 s (sus escenas cambian cada pocos segundos), o imagen
     muy parecida (misma fiesta, mismo lugar aunque cambie el encuadre)."""
     o, t = _ESC.get(fid_, (fid_, 0.0)); t += s; n = 0
     for m in mio:
         o2, t2 = _ESC.get(m[0], (m[0], 0.0)); t2 += m[1]
-        if (o == o2 and abs(t - t2) < 30) or any(a is not None and b is not None and bin(a ^ b).count("1") <= 14 for a in hs for b in m[3]): n += 1
+        if (o == o2 and (str(o).startswith("rama:") or abs(t - t2) < 10)) or any(a is not None and b is not None and bin(a ^ b).count("1") <= 14 for a in hs for b in m[3]): n += 1
     return n
 
 
