@@ -101,7 +101,7 @@ def es_youtube(C):
 
 
 def parecido(k, video, H=None, idioma=None, youtube=False):
-    """22-dic (Jhossep: "Sí, uno por idioma"): en YouTube el mismo video puede salir UNA vez por idioma, cada uno en su
+    """22-dic (el dueño: "Sí, uno por idioma"): en YouTube el mismo video puede salir UNA vez por idioma, cada uno en su
     canal. Si el reel va a YouTube, solo se compara con los reels de su mismo idioma (español = Secretos Gamer y Secretos
     de GTA 6 juntos, que no comparten). Facebook, Instagram y TikTok siguen comparando con todo."""
     H = H or huellas(video)
