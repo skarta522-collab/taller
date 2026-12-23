@@ -1,4 +1,5 @@
 name: Tanda en un idioma (a pedido)
+run-name: "Tanda ${{ inputs.paginas || 'gta6ar' }}"
 # 21-dic-2026 (el dueño: "Buen rendimiento en árabe ... podrías hacer más en árabe"): traduce los mejores trucos de GTA 6
 # y arma reels solo para ese canal, con fondos nuevos de la despensa (sin repetir el fondo del reel original).
 on:
