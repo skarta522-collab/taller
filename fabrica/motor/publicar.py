@@ -487,7 +487,7 @@ def reprogramar_copias(E, volver=True):
     if volver: E["copias_reprogramadas_19dic"] = time.time()
     print("Copias idénticas quitadas para reprogramar en versión distinta:", n)
 
-IDIOMAS = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}  # 19-dic: canales de YouTube (no van a Facebook; los manda tiktok_buffer.py)
+IDIOMAS = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer", "gta6es"}  # 19-dic: canales de YouTube (no van a Facebook; los manda tiktok_buffer.py)
 
 def publicar(E):
     import time

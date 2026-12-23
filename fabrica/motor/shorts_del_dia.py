@@ -15,7 +15,7 @@ CANALES = [  # canal de YouTube, clave de ruta (igual que tiktok_buffer), horas 
     ("GTA 6 Geheimnisse", "yt_gta6de", ["8:00 am", "12:30 pm", "4:00 pm"]),
     ("أسرار GTA 6", "yt_gta6ar", ["7:00 am", "11:30 am", "3:30 pm"]),
 ]
-I = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer"}
+I = {"gta6secrets", "gta6de", "gta6ar", "secretosgamer", "gta6es"}
 
 
 try:  # 22-dic: reels retenidos por parecerse a otros (temas/retenidos.json)

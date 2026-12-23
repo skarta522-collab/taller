@@ -6,8 +6,8 @@ on:
     - cron: "40 14 * * *"   # 22-dic: 9:40 am Bogotá, todos los días: 4 reels en árabe (el dueño: árabe es lo que mejor rinde)
   workflow_dispatch:
     inputs:
-      paginas: { description: "gta6ar, gta6secrets o gta6de", required: true, default: gta6ar }
-      idioma: { description: "ar, en o de", required: true, default: ar }
+      paginas: { description: "gta6ar, gta6secrets, gta6de, gta6es o secretosgamer", required: true, default: gta6ar }
+      idioma: { description: "ar, en, de o es", required: true, default: ar }
       cantidad: { description: "reels", required: true, default: "4" }
       parte: { description: "parte de la despensa (0/3, 1/3...) para tandas en paralelo", required: false, default: "" }
       traducir: { description: "cuántos guiones traducir antes", required: false, default: "8" }

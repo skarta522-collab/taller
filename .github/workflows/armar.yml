@@ -68,6 +68,7 @@ jobs:
           TRADUCIR_SOLO: ${{ inputs.traducir_solo }}
           TRADUCIR_POR_CORRIDA: ${{ inputs.traducir }}
           DESPENSA_PARTE: ${{ inputs.parte }}
+          RESPALDO_ANIMADO: "no"   # 23-dic: nada de ilustraciones quietas de relleno
           DESPENSA_TOKEN: ${{ secrets.FABRICA_LLAVE }}   # 21-dic: leer la despensa de clips (Release privada)
         run: |
           case "$TRABAJO" in

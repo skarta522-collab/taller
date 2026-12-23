@@ -86,7 +86,7 @@ def comparar(H, O):
     return ""
 
 
-YT = ("secretosgamer", "gta6secrets", "gta6de", "gta6ar")
+YT = ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es")
 
 
 def idioma_de(k, C=None):

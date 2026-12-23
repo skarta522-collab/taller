@@ -157,7 +157,7 @@ def main():
     for f in os.listdir(MUS):
         if not os.path.exists(f): os.symlink(os.path.join(MUS, f), f)
     LOGO = C.get("logo", "logo_np.png")  # vacio.png = sin logo (páginas que no son Nivel Pro)
-    if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar") or C.get("idioma"):
+    if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es") or C.get("idioma"):
         LOGO = os.path.join(os.path.dirname(LOGO), "vacio.png") if os.sep in LOGO else "vacio.png"  # 22-dic: YouTube nunca lleva el logo de Nivel Pro
     shutil.copy(os.path.join(RAIZ, "assets", LOGO), LOGO)
 

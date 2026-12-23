@@ -215,7 +215,7 @@ def rutas_yt(E, R, futuro):
         f = os.path.join(V, k + "_pagina.txt"); return open(f).read().strip() if os.path.exists(f) else "nivelpro"
     gta6 = lambda k: k.startswith("gta6_") or k.startswith("truco_grand_theft_auto_vi")
     rutas = [("yt_es", 1, YT_ES_NOMBRE, lambda k: gta6(k) and pag(k) not in IDIOMAS_YT),
-             ("yt_gamer", 2, None, lambda k: not k.startswith("errocode_") and pag(k) not in IDIOMAS_YT)]
+             ("yt_gamer", 2, None, lambda k: not k.startswith("errocode_") and pag(k) not in IDIOMAS_YT and pag(k) != "gta6es")]
     rutas += [("yt_" + p, n, nombre, (lambda k, p=p: pag(k) == p)) for p, (n, nombre) in IDIOMAS_YT.items()]
     for clave, n, nombre, filtro in rutas:
         if clave in APAGADAS or (clave == "yt_es" and not YT_ES_ACTIVO): continue

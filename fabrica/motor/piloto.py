@@ -108,6 +108,12 @@ FORMATOS_PROHIBIDOS = ("ingles_", "learn_", "aprende_ingles")
 PAGINAS["secretosgamer"] = {"nombre": "Secretos Gamer", "voz_cierre": "Suscríbete a Secretos Gamer para más.", "logo": "vacio.png",
                             "cierre": ["SUSCRÍBETE A SECRETOS GAMER", "TRUCOS Y SECRETOS\\NDE TODOS LOS JUEGOS", "SUSCRÍBETE", "", "VIDEOS NUEVOS CADA DÍA"]}
 
+# 23-dic: Secretos de GTA 6 (YouTube, español, solo GTA 6). No va a Facebook; no comparte tomas con Secretos Gamer.
+PAGINAS["gta6es"] = {"nombre": "Secretos de GTA 6", "voz_cierre": "Suscríbete a Secretos de GTA 6 para más.", "logo": "vacio.png",
+                     "cierre": ["SUSCRÍBETE A SECRETOS DE GTA 6", "TRUCOS Y SECRETOS\\NDE GTA 6", "SUSCRÍBETE", "", "VIDEOS NUEVOS CADA DÍA"]}
+_SIN_GTA = [os.environ.get("SIN_GTA") == "si"]  # 23-dic: si ya no queda GTA 6 libre, la corrida pasa a otros juegos grandes
+_es_gta = lambda C: "grand theft auto vi" in str(C.get("juego", "")).lower() or "gta6" in C.get("clave", "") or "grand_theft_auto_vi" in C.get("clave", "")
+
 def poner_whatsapp():
     """Agrega al cierre el número del botón de WhatsApp de cada página (lo lee publicar.py desde Facebook)."""
     try:
@@ -756,6 +762,8 @@ def guion_desde_tema(pagina="nivelpro"):
     _hechos_hoy[0] += 1
     for t in temas:
         if t["clave"] in hechos or not t.get("video"): continue
+        if pagina == "gta6es" and "grand theft auto vi" not in str(t.get("juego", "")).lower(): continue  # 23-dic: ese canal es solo GTA 6
+        if _SIN_GTA[0] and pagina != "gta6es" and "grand theft auto vi" in str(t.get("juego", "")).lower(): continue
         if not muestra(t): print("Truco sin imágenes del truco, lo salto:", t["clave"]); continue
         if t.get("serie_cap"):  # 20-dic: serie por capítulos: va en orden y con datos de la wiki de jugadores
             sc = t["serie_cap"]
@@ -918,6 +926,9 @@ def uno(pagina="nivelpro"):
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
+    if _SIN_GTA[0] and pagina != "gta6es":  # 23-dic: sin GTA 6 libre, otros juegos
+        try: propios = [x for x in propios if not _es_gta(json.load(open(x)))]
+        except Exception: pass  # noqa: BLE001
     if pagina in IDIOMAS and not propios: print("No hay guiones traducidos para", pagina); return None
     if len(propios) > 1:  # 22-dic: que una página no muestre dos reels seguidos del mismo juego y el mismo estilo
         try:
@@ -964,6 +975,8 @@ def uno(pagina="nivelpro"):
         if r.returncode == 8:  # 22-dic: texto dañado (revisor_texto): no se reintenta, se aparta para rehacer el guion
             os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".texto_malo.json"))
             print("TEXTO DAÑADO", C["clave"]); return ""
+        if r.returncode == 7 and _es_gta(C) and not _SIN_GTA[0]:
+            _SIN_GTA[0] = True; print("Ya no queda GTA 6 libre: el resto de la corrida va con otros juegos grandes.")
         if r.returncode == 7:  # 20-dic: fondo repetido: no se reintenta; el guion queda en la cola para otro día
             C["fondo_espera"] = time.time(); json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
             print("Fondo repetido: dejo", C["clave"], "en la cola para cuando haya video libre."); return ""
@@ -1131,7 +1144,7 @@ def poner_meta(f):
     import zlib
     C = json.load(open(f))
     if C.get("tipo") != "truco" or C.get("idioma") or C.get("meta_likes") or zlib.crc32(C["clave"].encode()) % 3: return
-    if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar") or C.get("rehecho_de"): return  # 22-dic: en YouTube sin meta de me gusta
+    if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es") or C.get("rehecho_de"): return  # 22-dic: en YouTube sin meta de me gusta
     pc = C.get("palabra_cierre", "Juega")
     if pc not in C.get("texto", ""): return
     i = C["texto"].rfind(pc)

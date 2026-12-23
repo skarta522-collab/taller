@@ -220,7 +220,7 @@ def _cartel(f, t):
                               "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=30).stdout
         txt = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"], input=png, capture_output=True, timeout=30).stdout.decode("utf-8", "ignore")
         palabras = re.findall(r"[A-Za-z]{4,}", txt)
-        return bool(PRENSA.search(txt)) or len(palabras) >= 6  # mucho texto escrito = cartel, no juego
+        return bool(PRENSA.search(txt)) or len(palabras) >= 3  # 23-dic: texto escrito (cartel, subtítulos quemados, redes) = no sirve
     except Exception: return False  # noqa: BLE001
 
 
