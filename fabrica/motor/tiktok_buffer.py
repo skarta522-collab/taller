@@ -153,6 +153,9 @@ def publicar():
     for k in E.get("publicados", {}):  # solo lo que él aprobó y ya salió en Facebook (sin copias "@pagina")
         base, _, esp = k.partition("@")
         if k.startswith("prueba") or k in R or k in futuro or base in RETENIDOS: continue  # 22-dic: los parecidos no salen más
+        try:  # 23-dic: arranque oscuro = portada negra: no va a TikTok
+            if parecidos.bloqueo_publicar(base): continue
+        except NameError: pass
         if esp: continue  # 20-dic: cada cuenta de TikTok recibe los reels propios de su página, nunca la copia de otra
         f = os.path.join(V, base + "_pagina.txt"); pag = esp or (open(f).read().strip() if os.path.exists(f) else "nivelpro")
         usuario = DEST.get(pag)
@@ -232,6 +235,10 @@ def rutas_yt(E, R, futuro):
         for k in reversed(list(publ)):  # lo más nuevo primero
             if not libres: break
             if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or k in RETENIDOS or not filtro(k): continue
+            try:  # 23-dic: los mismos controles de la entrega antes de mandar a YouTube (logo, escena, texto, arranque)
+                mot = parecidos.bloqueo_publicar(k, youtube=True)
+                if mot: print("No va a YouTube:", k, "-", mot); continue
+            except NameError: pass
             ft = os.path.join(V, k + "_publicacion.txt"); texto = open(ft).read().strip() if os.path.exists(ft) else ""
             archivo = traer(V, k)
             if clave == "yt_gamer" and gta6(k):  # 19-dic: el mismo truco ya va a "Secretos de GTA 6": a Secretos Gamer va distinto

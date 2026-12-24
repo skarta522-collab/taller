@@ -141,3 +141,39 @@ if __name__ == "__main__":  # python3 motor/parecidos.py revisar <carpeta con *_
     print(json.dumps([g for g in grupos if len(g) > 1], ensure_ascii=False, indent=1))
     if "--anotar" in sys.argv:
         for k, f in vids.items(): anotar(k, f, H[k])
+
+
+def bloqueo_publicar(k, youtube=False):
+    """23-dic: el mismo control de la entrega, antes de que Facebook o Buffer programen un reel ya hecho.
+    Devuelve el motivo por el que NO sale (o "" si puede salir). Los reels viejos que fallen se saltan; no se borra nada."""
+    import json as _j, os as _o, re as _r
+    base = _r.sub(r"@.*$", "", k)
+    if base in retenidos(): return "retenido por parecerse a otro"
+    f = _o.path.join(REG, _r.sub(r"[^\w.-]", "_", base)[:120] + ".json")
+    if _o.path.exists(f):
+        try:
+            m = arranque_flojo(_j.load(open(f)))
+            if m: return m
+        except Exception: pass  # noqa: BLE001
+    if not youtube: return ""
+    raiz = _o.path.dirname(_o.path.dirname(_o.path.abspath(__file__)))
+    try:
+        C = _j.load(open(_o.path.join(raiz, "reels", "hechos", base + ".json")))
+        if C.get("logo", "logo_np.png") != "vacio.png": return "cierre con logo de Nivel Pro"
+        if C.get("animado"): return "ilustraciones quietas"
+        import revisor_texto
+        t = revisor_texto.problemas(_r.sub(r"\.\.+", ".", C.get("texto", "")), C.get("idioma") or "es", True)
+        if t: return "texto: " + "; ".join(t)
+    except FileNotFoundError: pass
+    except Exception: pass  # noqa: BLE001
+    fu = _o.path.join(raiz, "temas", "fondos_usados", base + ".json")
+    if _o.path.exists(fu):
+        try:
+            grupos = []
+            for x in _j.load(open(fu)):
+                for g in grupos:
+                    if g[0] == x["id"] and (x["id"].startswith("rama:") or abs(g[1] - x["a"]) < 10): g[2] += 1; break
+                else: grupos.append([x["id"], x["a"], 1])
+            if grupos and max(g[2] for g in grupos) > 2: return "misma escena repetida"
+        except Exception: pass  # noqa: BLE001
+    return ""

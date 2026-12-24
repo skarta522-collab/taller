@@ -119,6 +119,8 @@ def aprobar_avisados(E):
         try:  # 22-dic: un reel retenido por parecerse a otro no se aprueba
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)))); import parecidos
             if k in parecidos.retenidos(): continue
+            mot = parecidos.bloqueo_publicar(k)  # 23-dic: arranque oscuro = portada negra en Facebook: no sale
+            if mot: E.setdefault("no_pasaron", []).append(k); print("NO PASÓ el control de publicación:", k, "-", mot); continue
         except Exception: pass  # noqa: BLE001
         if time.time() - t < ESPERA: print(f"Esperando: {k} se puede rechazar {int((ESPERA - (time.time() - t)) // 60)} min más"); continue
         E["aprobados"].append(k); print("APROBADO SOLO (nadie lo rechazó en 2 h):", k)
@@ -169,6 +171,7 @@ def es_truco_gta6(k):  # 18-dic (su "Sí, en todas"): los trucos de GTA 6 salen 
 HORARIOS = [(12, 30), (18, 30), (20, 0)]
 DESFASE = {"nivelpro": 0, "gpultimate": 0, "errocode": 0, "gamepassbogota": 20, "kratox": 40, "nexseller": 60, "mitienda": 80}
 DIAS_MAX = 28
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import ritmo
 _FB = {}
 IA_IG = "\n\n🤖 Narración y edición hechas con IA."  # el mismo reel aprobado sale también en estas páginas (la página de los dos, sin WhatsApp propio)
 NOMBRES = {"nivelpro": "Nivel Pro (Game pass colombia)", "gamepassbogota": "Game pass bogota", "kratox": "Kratox Games", "gpultimate": "Colombia game pass Ultimate", "errocode": "Errocode", "nexseller": "Nexseller", "mitienda": "Mi Tienda Digital"}
@@ -424,7 +427,7 @@ def fecha(ts):
     h = d.hour % 12 or 12
     return f"{dia} {d.day}-{d.month:02d} {h}:{d.minute:02d} {'am' if d.hour < 12 else 'pm'}"
 
-def hueco(E, pag, despues):
+def hueco(E, pag, despues, clave=""):
     """Siguiente horario libre de la página después de 'despues' (y al menos 20 min desde ahora). None si los 28 días están llenos."""
     import time, datetime
     tz = datetime.timezone(datetime.timedelta(hours=-5)); ahora = time.time()
@@ -434,6 +437,7 @@ def hueco(E, pag, despues):
     for d in range(DIAS_MAX + 1):
         dia = hoy + datetime.timedelta(days=d)
         for h, m in HORARIOS:
+            if not ritmo.toca(pag, dia.weekday(), h, m, clave): continue  # 23-dic: Errocode, 3 por semana (ritmo.json)
             t = datetime.datetime(dia.year, dia.month, dia.day, h, m, tzinfo=tz).timestamp() + DESFASE.get(pag, 0) * 60
             if t < max(ahora + 1200, despues + 1) or any(abs(t - x) < 600 for x in ag): continue
             ag.append(t); return t
@@ -529,7 +533,7 @@ def publicar(E):
         except (SystemExit, Exception) as e:  # noqa: BLE001
             print("No salió en Instagram", k, NOMBRES.get(pag, pag), ":", str(e)[:300])
     def programar(k, dest, despues, como=None):
-        t = hueco(E, dest, despues)
+        t = hueco(E, dest, despues, k)
         if not t: print("Agenda de", NOMBRES.get(dest, dest), "llena", DIAS_MAX, "días: espera", k); return None
         try:
             vid = subir(k, *FB[dest], pagina=como, cuando=t)
