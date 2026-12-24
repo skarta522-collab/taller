@@ -316,8 +316,10 @@ def main():
         # Usa la imagen, el bucle y la lluvia ya aprobados de otra corrida (no se vuelve a crear nada).
         creditos = json.load(open(os.path.join(OUT, "creditos.json"))); print("Reuso piezas aprobadas:", sorted(os.listdir(OUT)))
         liviano = os.path.join(OUT, "_bucle_liviano.mp4")
-        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", "2500k",
-             "-bufsize", "5000k", "-tune", "film", "-pix_fmt", "yuv420p", "-g", str(FPS * 2), "-movflags", "+faststart", liviano])
+        # 24-dic: tope de video (VIDEO_KBPS) para que 3 h quepan en menos de 2 GB (límite de la ruta de subida)
+        kb = int(os.environ.get("VIDEO_KBPS", "2500") or 2500)
+        run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", loop, "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", f"{kb}k",
+             "-bufsize", f"{kb * 2}k", "-tune", "film", "-pix_fmt", "yuv420p", "-g", str(FPS * 2), "-movflags", "+faststart", liviano])
         loop = liviano
     else:
         imagen(img)
@@ -339,6 +341,7 @@ def main():
         if loop.endswith("_bucle_liviano.mp4"): os.remove(loop)
         dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:format=size", "-of", "json", final], capture_output=True, text=True).stdout
         print("Video largo:", dur.replace("\n", " "))
+        if os.path.getsize(final) > 1_950_000_000: sys.exit("El video largo pesa más de 1,95 GB: bajar VIDEO_KBPS")
         # Revisión: volumen parejo en tres partes (inicio, mitad, final) para que nada despierte.
         for ini in (0, seg // 2, seg - 300):
             r = subprocess.run(["ffmpeg", "-nostdin", "-nostats", "-ss", str(ini), "-t", "300", "-i", final, "-vn", "-af", "ebur128", "-f", "null", "-"],

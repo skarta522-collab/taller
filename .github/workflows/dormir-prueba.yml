@@ -17,6 +17,10 @@ on:
         description: "Vacío = piezas nuevas; número de una corrida anterior = reusar su imagen, bucle y lluvia ya aprobados"
         required: false
         default: ""
+      kbps:
+        description: "Tope del video en kbps (1150 = 3 h en ~1,8 GB, cabe en la ruta de subida)"
+        required: false
+        default: "1150"
 permissions:
   contents: read
   actions: read
@@ -43,6 +47,7 @@ jobs:
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           HORAS: ${{ inputs.horas }}
+          VIDEO_KBPS: ${{ inputs.kbps }}
           REUSAR: ${{ inputs.corrida != '' && 'si' || '' }}
           COLA: ${{ inputs.id != '' && 'dormir/cola.json' || '' }}
           COLA_ID: ${{ inputs.id }}
