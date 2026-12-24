@@ -424,6 +424,13 @@ def main():
     json.dump(S, open(f"s_{k}.json", "w"), ensure_ascii=False)
     salida = os.path.join(RAIZ, "salida", f"{k}.mp4")
     run(["python3", os.path.join(RAIZ, "motor", "render.py"), f"s_{k}.json", salida])
+    try:  # 23-dic: portada clara desde el primer cuadro (Facebook y YouTube toman la portada del comienzo)
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import parecidos
+        _c = parecidos.aclarar_arranque(salida)
+        if _c is None: print("ARRANQUE OSCURO: el reel no tiene cuadro claro en los primeros 8 s; no sale"); sys.exit(9)
+        if _c != salida: os.replace(_c, salida)
+    except SystemExit: raise
+    except Exception as e: print("No pude revisar el arranque:", str(e)[:100])  # noqa: BLE001
     # 22-dic (el dueño: "No quiero ni un solo más reel que se parezca al otro"): control final sobre el video terminado.
     if not k.startswith(("errocode_", "prueba_errocode")) and os.environ.get("CONTROL_PARECIDOS", "si") == "si":
         try:
