@@ -23,7 +23,7 @@ TRAB = os.path.join(RAIZ, "trabajo", "_despensa")
 GTA = "Grand Theft Auto VI"
 SEG = float(os.environ.get("DESPENSA_SEG", "6"))                    # segundos de cada pedacito
 TOPE_MB = {"gta6": 1500, "varios": 1500, "relleno": 800}           # espacio máximo de cada trabajador
-META = {"gta6": 160, "varios": 220, "relleno": 80}                  # pedacitos en stock (~3 días de tandas)
+META = {"gta6": 350, "varios": 450, "relleno": 80}                  # 24-dic: más stock (antes 160/220); la Release aguanta 1000 archivos
 if os.environ.get("DESPENSA_META"): META = {k: int(os.environ["DESPENSA_META"]) for k in META}  # 23-dic: a pedido, más stock
 PROPIOS_MAX = int(os.environ.get("DESPENSA_PROPIOS", "2"))            # clips propios por vuelta (a pedido, todos los nuevos)
 VENTA_NO = ("microsoft", "rockstar")                                  # editoras que no van en páginas que venden
@@ -342,7 +342,7 @@ def trabajar(grupo):
     # dentro de cada tipo, lo que menos se ha usado. Sus clips: máximo 2 por vuelta para que entren las demás fuentes.
     F = [t if len(t) == 6 else t + (False,) for t in F]
     tipo = lambda t: 1 if t[4] else (2 if "tráiler" in t[2].lower() or t[3].startswith("Tráiler") else 0)
-    F = [t for t in F if len(ya.get(t[0], [])) < POR_FUENTE]
+    F = [t for t in F if len(ya.get(t[0], [])) < POR_FUENTE * (6 if "archive.org/" in t[0] else 1)]
     F.sort(key=lambda t: (len(ya.get(t[0], [])) > 0, tipo(t), random.random()))
     vistos_p = 0; G = []
     for t in F:
@@ -357,11 +357,11 @@ def trabajar(grupo):
     for u, juego, titulo, cred, propio, no_venta in [t if len(t) == 6 else t + (False,) for t in F]:
         if grupo == "varios" and por_juego.get(juego, 0) >= 2: continue  # 22-dic: variedad de juegos
         if hechas >= MAX_FUENTES or time.time() - t0 > 40 * 60 or len(libres) + len(nuevos) >= META[grupo]: break
-        if len(ya.get(u, [])) >= POR_FUENTE * 2: continue
+        if len(ya.get(u, [])) >= POR_FUENTE * (6 if "archive.org/" in u else 2): continue
         f = os.path.join(TRAB, "src_" + hashlib.md5(u.encode()).hexdigest()[:10] + ".mp4")
         try: bajar(u, f)
         except BaseException as e: print("No bajó una fuente:", str(e)[:80]); continue  # noqa: BLE001
-        try: P = cortar(u, f, ya, propio=propio)
+        try: P = cortar(u, f, ya, n=POR_FUENTE * 3 if "archive.org/" in u else POR_FUENTE, propio=propio)  # 24-dic: gameplay largo con permiso: más pedacitos
         except Exception as e: print("No pude cortar:", str(e)[:80]); continue  # noqa: BLE001
         P = [p for p in P if propio or os.path.getsize(p["archivo"]) < 15e6]
         for i in range(0, len(P), 8): etiquetar(P[i:i + 8], juego, titulo)
@@ -399,8 +399,8 @@ def para_reel(juego, texto, n=10, excluir=(), venta=False):
     U = usados_recientes()
     cand = [x for x in I if x["id"] not in U and x["id"] not in excluir and not (venta and x.get("no_venta")) and (g == "gta6" or (nj and nj & norm(x.get("juego"))))]
     parte = os.environ.get("DESPENSA_PARTE", "")  # 22-dic: tandas en paralelo: cada una usa su parte de la despensa (no chocan)
-    if re.match(r"^\d+/\d+$", parte):
-        import zlib; i, n = map(int, parte.split("/")); cand = [x for x in cand if zlib.crc32(x["id"].encode()) % n == i]
+    if re.match(r"^\d+/\d+$", parte) and len(cand) > 6 * n:  # 24-dic: solo se reparte si sobra material
+        import zlib; pi, pn = map(int, parte.split("/")); cand = [x for x in cand if zlib.crc32(x["id"].encode()) % pn == pi]  # 24-dic: antes pisaba n y devolvía solo 3 pedacitos
     for x in cand:
         x["_puntos"] = len(W & norm(" ".join(x.get("palabras", []) + list(x.get("etiquetas", {}).values()))))
     cand.sort(key=lambda x: (-x["_puntos"], 0 if x.get("propio") else 1, random.random()))

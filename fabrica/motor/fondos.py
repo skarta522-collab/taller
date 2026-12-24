@@ -134,7 +134,7 @@ def traer_fuentes(C, principal, bajar):
     if os.environ.get("FONDOS_DESPENSA", "si") == "si" and juego_de(C):
         try:
             import despensa_clips
-            for x in despensa_clips.para_reel(juego_de(C).split("|")[0], C.get("texto", "") + " " + C.get("titulo", ""), int(os.environ.get("FONDOS_DESPENSA_N", "12")),
+            for x in despensa_clips.para_reel(juego_de(C).split("|")[0], C.get("texto", "") + " " + C.get("titulo", ""), int(os.environ.get("FONDOS_DESPENSA_N", "30")),
                                                 venta=C.get("pagina") in ("nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda")):
                 os.makedirs(CACHE, exist_ok=True); f = os.path.join(CACHE, "desp_" + x["id"] + ".mp4")
                 try:

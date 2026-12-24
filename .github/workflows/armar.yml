@@ -103,7 +103,13 @@ jobs:
           git add -A reels temas
           git diff --cached --quiet && { echo "Sin cambios de guiones."; exit 0; }
           git commit -qm "[skip ci] Taller (${{ inputs.trabajo }}): guiones y temas"
-          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { echo "Guardado."; exit 0; }; sleep 20; done
+          # 24-dic: dos tandas que tocan el mismo guion de la cola chocaban al guardar ("CONFLICT") y la tanda entera fallaba.
+          # Ahora, si hay choque, se queda la versión de esta tanda (-X theirs en un rebase = el commit que se reaplica).
+          for i in 1 2 3 4 5; do
+            if git pull -q --rebase -X theirs origin main; then git push -q origin HEAD:main && { echo "Guardado."; exit 0; }
+            else git rebase --abort 2>/dev/null || true; fi
+            sleep $((10 + RANDOM % 20))
+          done
           echo "No pude guardar los guiones."; exit 1
       - name: Guardar videos en la rama privada "videos" (avisa con botón Aprobar)
         if: always() && steps.fab.outcome == 'success'
