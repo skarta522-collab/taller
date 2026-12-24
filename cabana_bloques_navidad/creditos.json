@@ -1,0 +1,18 @@
+[
+ {
+  "id": "sint:fuego",
+  "titulo": "Fuego de chimenea",
+  "autor": "creado por el canal",
+  "licencia": "propio",
+  "fuente": "sonido sintetizado",
+  "segundos": 172
+ },
+ {
+  "id": "sint:viento",
+  "titulo": "Viento suave",
+  "autor": "creado por el canal",
+  "licencia": "propio",
+  "fuente": "sonido sintetizado",
+  "segundos": 172
+ }
+]

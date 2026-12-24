@@ -1,0 +1,18 @@
+[
+ {
+  "id": "sint:ronroneo",
+  "titulo": "Ronroneo de gato",
+  "autor": "creado por el canal",
+  "licencia": "propio",
+  "fuente": "sonido sintetizado",
+  "segundos": 172
+ },
+ {
+  "id": "sint:lluvia",
+  "titulo": "Lluvia suave",
+  "autor": "creado por el canal",
+  "licencia": "propio",
+  "fuente": "sonido sintetizado",
+  "segundos": 172
+ }
+]
