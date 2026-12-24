@@ -99,12 +99,8 @@ jobs:
         working-directory: f
         run: |
           git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
-          git checkout -q -- motor calidad
-          git add -A reels temas
-          git diff --cached --quiet && { echo "Sin cambios de guiones."; exit 0; }
-          git commit -qm "[skip ci] Taller (${{ inputs.trabajo }}): guiones y temas"
-          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && { echo "Guardado."; exit 0; }; sleep 20; done
-          echo "No pude guardar los guiones."; exit 1
+          # 24-dic: antes el primer choque entre dos tandas dejaba el guardado a medias y se perdían los guiones (22 veces)
+          python3 ../codigo/fabrica/motor/guardar_guiones.py "[skip ci] Taller (${{ inputs.trabajo }}): guiones y temas" reels temas
       - name: Guardar videos en la rama privada "videos" (avisa con botón Aprobar)
         if: always() && steps.fab.outcome == 'success'
         working-directory: f
