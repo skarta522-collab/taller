@@ -13,6 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       grupo: { description: "gta6, varios o relleno", required: true, default: gta6 }
+      meta: { description: "pedacitos en stock (vacío = normal)", required: false, default: "" }
+      propios: { description: "clips propios por vuelta (vacío = 2)", required: false, default: "" }
+      fuentes: { description: "fuentes por vuelta (vacío = 12)", required: false, default: "" }
 permissions:
   contents: read
 concurrency:
@@ -43,6 +46,9 @@ jobs:
         working-directory: f
         env:
           DESPENSA_TOKEN: ${{ secrets.FABRICA_LLAVE }}
+          DESPENSA_META: ${{ inputs.meta || '' }}
+          DESPENSA_PROPIOS: ${{ inputs.propios || '2' }}
+          DESPENSA_FUENTES: ${{ inputs.fuentes || '12' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
