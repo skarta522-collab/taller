@@ -177,3 +177,43 @@ def bloqueo_publicar(k, youtube=False):
             if grupos and max(g[2] for g in grupos) > 2: return "misma escena repetida"
         except Exception: pass  # noqa: BLE001
     return ""
+
+
+def _luz(f, t, franja=False):
+    import subprocess as _s
+    vf = ("crop=iw:ih*0.5:0:ih*0.25," if franja else "") + "scale=32:18,format=gray"
+    b = _s.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", "%.2f" % t, "-i", f, "-frames:v", "1", "-vf", vf, "-f", "rawvideo", "-"], capture_output=True).stdout
+    return sum(b) / max(len(b), 1) if b else 0.0
+
+
+def arranque_oscuro_video(f):
+    """23-dic: Facebook y YouTube toman la portada del comienzo. Mide el video ya armado (no el registro): primer cuadro
+    y los primeros 1,5 s. Devuelve el brillo medio (0-255) si es oscuro, o 0 si está bien."""
+    try:
+        m = [_luz(f, t) for t in (0, 0.5, 1.0, 1.5)]
+        return round(sum(m) / len(m), 1) if (m[0] < 30 or sum(m) / len(m) < 35) else 0
+    except Exception: return 0  # noqa: BLE001
+
+
+def aclarar_arranque(f, salida=None):
+    """23-dic: repara el arranque oscuro sin rehacer el reel: los primeros 0,6 s muestran quieto el primer cuadro claro
+    del propio reel (busca hasta el segundo 8). La voz, la música y el resto no cambian. Si no hay cuadro claro o ffmpeg
+    falla, devuelve None (el reel no sale con portada negra)."""
+    import os as _o, subprocess as _s, tempfile as _t
+    if not arranque_oscuro_video(f): return f
+    t = 0.5
+    while t <= 8 and _luz(f, t) < 45: t += 0.5
+    if t > 8: return None
+    salida = salida or _o.path.splitext(f)[0] + "_claro.mp4"
+    png = _t.mktemp(suffix=".png")
+    try:
+        _s.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", "%.2f" % t, "-i", f, "-frames:v", "1", png], check=True)
+        _s.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", f, "-loop", "1", "-t", "0.6", "-i", png, "-filter_complex",
+                "[1:v][0:v]scale2ref[p][v];[v][p]overlay=0:0:enable='lt(t,0.6)'[o]", "-map", "[o]", "-map", "0:a?",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", salida], check=True)
+        if arranque_oscuro_video(salida): return None
+        print("Arranque oscuro reparado: portada del segundo", t, "->", _o.path.basename(salida)); return salida
+    except Exception as e:  # noqa: BLE001
+        print("No pude aclarar el arranque:", str(e)[:120]); return None
+    finally:
+        if _o.path.exists(png): _o.remove(png)

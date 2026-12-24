@@ -410,6 +410,13 @@ def subir(k, pid, tok, pagina=None, cuando=None):
     if pagina and pagina != pagina_de(k):  # 19-dic: una copia para otra página va como versión distinta y con otro texto
         video = variante(video, pagina)
         from variante import texto_distinto; txt = texto_distinto(txt, pagina)
+    try:  # 23-dic: Facebook toma la portada del comienzo: un arranque oscuro se aclara antes de subir (o no sale)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos
+        claro = parecidos.aclarar_arranque(video)
+    except Exception as e:  # noqa: BLE001
+        print("No pude medir el arranque:", str(e)[:100]); claro = video
+    if not claro: raise RuntimeError("arranque oscuro sin cuadro claro en los primeros 8 s: no se sube " + k)
+    video = claro
     r = post(f"{API}/{pid}/video_reels", {"upload_phase": "start", "access_token": tok})
     vid = r["video_id"]
     datos = open(video, "rb").read()
@@ -538,7 +545,9 @@ def publicar(E):
         try:
             vid = subir(k, *FB[dest], pagina=como, cuando=t)
         except (SystemExit, Exception) as e:  # noqa: BLE001
-            E["agenda"][dest].remove(t); print("No pude programar", k, "en", NOMBRES.get(dest, dest), ":", str(e)[:300]); return None
+            E["agenda"][dest].remove(t); print("No pude programar", k, "en", NOMBRES.get(dest, dest), ":", str(e)[:300])
+            if "arranque oscuro" in str(e): E.setdefault("no_pasaron", []).append(k)  # 23-dic: no se reintenta cada vuelta
+            return None
         clave = k if dest == pagina_de(k) else k + "@" + dest
         E["publicados"][clave] = vid; E["programados"].append([clave, vid, dest, t])
         if dest in CON_INSTAGRAM: E["ig_pend"].append([k, dest, t])
