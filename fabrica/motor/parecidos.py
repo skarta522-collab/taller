@@ -217,3 +217,42 @@ def aclarar_arranque(f, salida=None):
         print("No pude aclarar el arranque:", str(e)[:120]); return None
     finally:
         if _o.path.exists(png): _o.remove(png)
+
+
+def _fam(k):
+    return re.sub(r"(_v\d+|_yt\d*)+$", "", re.sub(r"^(ar|en|de)_", "", str(k or "")))
+
+
+def _pal(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return {w for w in re.findall(r"\w+", t) if len(w) >= 4}
+
+
+def guion_parecido(C, dias=30):
+    """23-dic (el dueño: "no va a hacer reels parecidos"): revisión ANTES de armar. Compara el guion con lo hecho en los
+    últimos 30 días y con lo que espera en la cola, en el mismo idioma y del mismo juego: si el título o la primera frase
+    (el gancho) comparten 60 % o más de sus palabras, devuelve la clave del otro. La familia del mismo video (versiones,
+    rehechos y traducciones) no cuenta."""
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    mi_id, juego, fam = (C.get("idioma") or "es"), str(C.get("juego") or "").lower(), _fam(C.get("clave"))
+    yt = es_youtube(C)
+    if not juego: return ""
+    def gancho(t): return re.split(r"(?<=[.!?؟])\s+", str(t or "").strip())[0] if t else ""
+    mt, mg = _pal(C.get("titulo")), _pal(gancho(C.get("texto")))
+    sim = lambda a, b: len(a & b) / max(len(a | b), 1) if a and b else 0
+    lim = time.time() - dias * 86400
+    for d in ("hechos", "cola"):
+        for f in glob.glob(os.path.join(raiz, "reels", d, "*.json")):
+            n = os.path.basename(f)
+            if n.count(".") > 1 or (d == "hechos" and os.path.getmtime(f) < lim): continue
+            try: O = json.load(open(f))
+            except Exception: continue  # noqa: BLE001
+            k = O.get("clave") or n[:-5]
+            if k == C.get("clave") or _fam(k) == fam or _fam(O.get("rehecho_de")) == fam or _fam(O.get("origen")) == fam: continue
+            if (O.get("idioma") or "es") != mi_id or str(O.get("juego") or "").lower() != juego: continue
+            # mismo tema en otra red sí se permite (Facebook y YouTube); en Facebook solo cuenta la misma página
+            if es_youtube(dict(O, clave=k)) != yt or (not yt and O.get("pagina") != C.get("pagina")): continue
+            if sim(mt, _pal(O.get("titulo"))) >= 0.6 or sim(mg, _pal(gancho(O.get("texto")))) >= 0.6: return k
+    return ""

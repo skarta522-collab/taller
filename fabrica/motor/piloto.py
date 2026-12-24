@@ -165,6 +165,7 @@ _LLAVES_MALAS, _TURNO, _MODELOS_POR = set(), [0], {}
 # El medidor reordena solo con lo que funciona de verdad (medidor/ia_orden.json en la rama datos-medidor).
 CADENA_DEFECTO = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "cloudflare", "sambanova", "groq"]
 _IA_ULTIMA, _CADENA = [""], []
+CONTEO = {"armados": 0, "hechos": 0, "antes": 0, "terminados_rechazados": 0}  # 23-dic: número diario (temas/conteo_armado/)
 def cadena():
     if _CADENA: return _CADENA
     orden = [x.strip() for x in os.environ.get("IA_ORDEN", "").split(",") if x.strip()]
@@ -976,9 +977,21 @@ def uno(pagina="nivelpro"):
     try: poner_meta(f); serie_y_comentario(f)
     except Exception as e: print("Meta o serie no puesta:", str(e)[:80])  # noqa: BLE001
     C = json.load(open(f))
+    try:  # 23-dic: revisar ANTES de armar: un tema o gancho casi igual a otro del mismo idioma no se arma (se aparta, no se bota)
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import parecidos
+        otro = parecidos.guion_parecido(C)
+        if otro:
+            os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".tema_parecido.json"))
+            print("TEMA PARECIDO antes de armar:", C["clave"], "se parece a", otro); CONTEO["antes"] += 1; return ""
+    except Exception as e: print("Control de tema no corrió:", str(e)[:80])  # noqa: BLE001
+    CONTEO["armados"] += 1
+    env_r = dict(os.environ)
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
-        r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f])
+        r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f], env=env_r)
         if r.returncode == 0: break
+        if r.returncode in (9, 10) and intento < 2:  # 23-dic: terminado pero parecido u oscuro: otra vez con OTRAS tomas, no se bota
+            CONTEO["terminados_rechazados"] += 1; env_r["FONDOS_OTRAS"] = str(intento + 1)
+            print("Terminado y rechazado (", "parecido" if r.returncode == 10 else "arranque oscuro", "): lo rearmo con otras tomas"); continue
         if r.returncode == 7 and not C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") == "si":
             # 21-dic ("nada repetitivo"): si no queda video libre, el mismo truco sale con imágenes propias animadas
             # (ilustraciones nuevas de cada momento + movimiento), que nunca repiten fondo.
@@ -1105,7 +1118,7 @@ def traducir_hechos(maximo=2):
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
-        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or f.endswith(".fallo.json") or C.get("clave", "").startswith(("errocode_", "kratox_")): continue
+        if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or f.endswith((".fallo.json", ".tema_parecido.json", ".texto_malo.json")) or C.get("clave", "").startswith(("errocode_", "kratox_")): continue
         es_gta = "vi" in str(C.get("juego", "")).lower().split()[-1:]
         try:  # 22-dic: lo retenido por parecerse a otro no se traduce
             import parecidos
@@ -1250,6 +1263,13 @@ def main():
             if pag in IDIOMAS: continue  # sin guion traducido para ese canal: sigue con las demás páginas
             break
         if k: hechos.append(k)
+    CONTEO["hechos"] = len(hechos)
+    try:  # 23-dic: un archivo por corrida (las tandas en paralelo no chocan); el vigilante los suma por día
+        d = os.path.join(RAIZ, "temas", "conteo_armado"); os.makedirs(d, exist_ok=True)
+        json.dump(dict(CONTEO, paginas=os.environ.get("PAGINAS_ROTACION", ""), ts=int(time.time())),
+                  open(os.path.join(d, time.strftime("%Y-%m-%d", time.gmtime(time.time() - 5 * 3600)) + "_" + os.environ.get("GITHUB_RUN_ID", str(int(time.time()))) + ".json"), "w"))
+        print("CONTEO", CONTEO)
+    except Exception: pass  # noqa: BLE001
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
         o.write("claves=" + " ".join(hechos) + "\n")
     if not hechos:  # que llegue el aviso de falla en vez de un "éxito" vacío

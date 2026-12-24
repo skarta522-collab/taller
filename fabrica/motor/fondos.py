@@ -28,18 +28,67 @@ def fid(url):
     return re.sub(r"[?#].*$", "", str(url))
 
 
+# 23-dic (el dueño: "de aquí en adelante no va a cometer más errores"): RESERVA DE TOMAS entre tandas que corren a la vez.
+# Cada reel, al elegir sus tomas, las deja apartadas al instante en la rama privada "reservas" (un archivo por reel, así dos
+# tandas nunca chocan). Antes de elegir, cada tanda lee lo apartado en las últimas 24 h por las otras. Si GitHub no responde,
+# se sigue como antes (lo usado de la rama principal sigue contando).
+REPO_PRIV = "skarta522-collab/fabrica-reels"
+
+
+def _token():
+    return (os.environ.get("DESPENSA_TOKEN") or os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or "").strip()
+
+
+def reservas():
+    import base64, urllib.request
+    t = _token()
+    if not t: return []
+    cab = {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json", "User-Agent": "fabrica"}
+    try:
+        arbol = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO_PRIV}/git/trees/reservas?recursive=1", headers=cab), timeout=30))
+        out, lim = [], time.time() - 86400
+        nuevos = [x for x in arbol.get("tree", []) if x.get("type") == "blob" and x["path"].startswith("r/")]
+        for x in nuevos[-120:]:
+            try:
+                b = json.load(urllib.request.urlopen(urllib.request.Request(x["url"], headers=cab), timeout=20))
+                out += [r for r in json.loads(base64.b64decode(b["content"])) if r.get("ts", 0) > lim]
+            except Exception: pass  # noqa: BLE001
+        return out
+    except Exception as e:  # noqa: BLE001
+        print("Reservas de tomas no disponibles:", str(e)[:80]); return []
+
+
+def reservar(reg):
+    import base64, urllib.request
+    t = _token()
+    if not t or not reg: return False
+    cab = {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json", "User-Agent": "fabrica", "Content-Type": "application/json"}
+    ruta = "r/" + str(int(time.time())) + "_" + re.sub(r"[^\w.-]", "_", reg[0]["clave"])[:100] + ".json"  # por fecha: lo más nuevo al final
+    datos = json.dumps([{k: v for k, v in r.items()} for r in reg], ensure_ascii=False).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{REPO_PRIV}/contents/{ruta}", method="PUT", headers=cab,
+                               data=json.dumps({"message": "Reserva de tomas", "branch": "reservas", "content": base64.b64encode(datos).decode()}).encode()), timeout=30)
+        print("Tomas reservadas para", reg[0]["clave"]); return True
+    except Exception as e:  # noqa: BLE001
+        print("No pude reservar las tomas:", str(e)[:80]); return False
+
+
 def cargar():
     R, lim = [], time.time() - 30 * 86400
     if os.path.isdir(REG):
         for n in os.listdir(REG):
             try: R += [r for r in json.load(open(os.path.join(REG, n))) if r.get("ts", 0) > lim]
             except Exception: pass  # noqa: BLE001
+    if os.environ.get("RESERVAS", "si") == "si":
+        vistos = {(r.get("clave"), r.get("id"), r.get("a")) for r in R}
+        R += [r for r in reservas() if (r.get("clave"), r.get("id"), r.get("a")) not in vistos]
     return sorted(R, key=lambda r: r.get("ts", 0))
 
 
 def guardar(reg):
     os.makedirs(REG, exist_ok=True)
     json.dump(reg, open(os.path.join(REG, re.sub(r"[^\w.-]", "_", reg[0]["clave"])[:120] + ".json"), "w"), ensure_ascii=False)
+    if os.environ.get("RESERVAS", "si") == "si": reservar(reg)
 
 
 def dur(f):
@@ -253,14 +302,14 @@ def elegir(C, clips, fuentes, clave):
     usado, H = {}, []
     # 22-dic (el dueño: "Sí, uno por idioma"): un reel para YouTube puede usar tomas que ya usó un reel de OTRO idioma
     # (una vez por idioma, cada uno en su canal). Dentro del mismo idioma sigue el bloqueo duro. Facebook igual que antes.
-    import sys as _s; _s.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos as _P
+    import sys as _sis; _sis.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos as _P
     mi_idioma, yt = _P.idioma_de(clave, C), _P.es_youtube(dict(C, clave=clave))
     for r in R:
-        if r.get("clave") == clave: continue
+        if r.get("clave") == clave and not os.environ.get("FONDOS_OTRAS"): continue  # 23-dic: en el reintento, evita también sus tomas anteriores
         if yt and (r.get("juego", "").split("|")[1] if "|" in r.get("juego", "") else _P.idioma_de(r.get("clave", ""))) != mi_idioma: continue
         usado.setdefault(r["id"], []).append((r["a"], r["b"]))
         H += [x for x in r.get("h", []) if x is not None]
-    rnd = random.Random(clave); nuevos, repetido, mio, mios_h = [], 0.0, [], []
+    rnd = random.Random(clave + os.environ.get("FONDOS_OTRAS", "")); nuevos, repetido, mio, mios_h = [], 0.0, [], []
     # texto que dice el narrador durante cada toma (reparto proporcional a la duración de las tomas)
     palabras = (C.get("texto") or "").split(); total = sum(L for _s, _a, L in clips) or 1; pos = 0.0; trozos = []
     for _s, _a, L in clips:

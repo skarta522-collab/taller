@@ -438,7 +438,7 @@ def main():
             H = parecidos.huellas(salida); mi_id = parecidos.idioma_de(k, C)
             igual, otro, motivo = parecidos.parecido(k, salida, H, mi_id, parecidos.es_youtube(dict(C, clave=k)))
             if igual:
-                print("RECHAZADO: se parece a", otro, "-", motivo); os.remove(salida); sys.exit(7)
+                print("RECHAZADO: se parece a", otro, "-", motivo); os.remove(salida); sys.exit(10)  # 23-dic: 10 = terminado y parecido
             parecidos.anotar(k, salida, H, mi_id)
         except SystemExit: raise
         except Exception as e: print("Control de parecidos no corrió:", str(e)[:100])  # noqa: BLE001
