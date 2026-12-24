@@ -134,7 +134,7 @@ def openverse(q, minimo, maximo):
     ok.sort(key=lambda x: -(x.get("duration") or 0)); return ok
 
 MUSICA = ("music", "song", "voice", "speech", "bird", "dog", "op.", "étude", "etude", "sonata", "piano", "symphony", "concerto",
-          "nocturne", "prelude", "waltz", "chopin", "bach", "mozart", "beethoven", "vivaldi", "orchestra", "choir", "sing", "firework", "explosion", "gun", "shot", "traffic", "crowd", "party")
+          "nocturne", "prelude", "waltz", "chopin", "bach", "mozart", "beethoven", "vivaldi", "orchestra", "choir", "sing", "(19", "(18", "ain't", "blues", "jazz", "foxtrot", "vocal", "lyric", "firework", "explosion", "gun", "shot", "traffic", "crowd", "party")
 
 def commons(q):
     """Wikimedia Commons: solo CC0, dominio público o CC BY (con crédito en la descripción). Nunca SA, NC ni ND.
@@ -187,7 +187,7 @@ def _filtro(x, lo, hi):
     X[(f < lo) | (f > hi)] = 0; return np.fft.irfft(X, len(x)).astype(np.float32)
 
 def sintetico(tipo, seg=180):
-    """Sonidos hechos por nosotros (100 % propios, sin licencias): fuego de chimenea, viento suave y ronroneo de gato."""
+    """Sonidos hechos por nosotros (100 % propios, sin licencias): fuego de chimenea, viento suave, ronroneo de gato y lluvia."""
     n = 48000 * seg; rng = np.random.default_rng(seg + len(tipo)); t = np.arange(n) / 48000
     if tipo == "fuego":
         base = _filtro(np.cumsum(rng.standard_normal(n)).astype(np.float32), 30, 350)
@@ -208,6 +208,16 @@ def sintetico(tipo, seg=180):
         pulso = (0.5 + 0.5 * np.sin(2 * np.pi * 26 * t)) ** 3          # ~26 golpes por segundo
         resp = np.clip(np.sin(2 * np.pi * t / 3.4), 0, 1) * 0.9 + 0.25      # inhala y exhala cada ~3,4 s
         a = ruido / (np.abs(ruido).max() + 1e-9) * pulso * resp * 0.8
+    elif tipo == "lluvia":   # 24-dic: lluvia propia (Commons trajo una canción de 1923 en vez de lluvia)
+        cama = _filtro(rng.standard_normal(n).astype(np.float32), 500, 7000)
+        cama = cama / (np.abs(cama).max() + 1e-9) * (0.8 + 0.12 * np.sin(2 * np.pi * t / 23) + 0.06 * np.sin(2 * np.pi * t / 6.1))
+        fondo = _filtro(rng.standard_normal(n).astype(np.float32), 80, 400); fondo = fondo / (np.abs(fondo).max() + 1e-9) * 0.35
+        gotas = np.zeros(n, np.float32)
+        for _ in range(int(seg * 60)):    # ~60 gotitas por segundo contra el vidrio
+            i = rng.integers(0, n - 400); L = int(rng.integers(30, 240)); amp = float(min(1.0, rng.lognormal(-2.6, 0.6)))
+            gotas[i:i + L] += (rng.standard_normal(L) * np.exp(-np.arange(L) / (L / 5)) * amp).astype(np.float32)
+        gotas = np.diff(gotas, prepend=0).astype(np.float32)
+        a = cama * 0.5 + fondo + gotas * 0.35
     else: raise ValueError(tipo)
     a = a / (float(np.sqrt((a ** 2).mean())) + 1e-9) * 0.12      # volumen por energía, no por el pico más alto
     a = (np.tanh(a * 2.2) / 2.2).astype(np.float32)               # recorta suave los chasquidos fuertes
@@ -221,7 +231,7 @@ def sonido():
             for alt in q.split("|"):
                 if alt.startswith("sint:"):
                     a = sin_saltos(sintetico(alt[5:])); pistas.append(a); listo = True
-                    creditos.append({"id": alt, "titulo": {"fuego": "Fuego de chimenea", "viento": "Viento suave", "ronroneo": "Ronroneo de gato"}.get(alt[5:], alt[5:]),
+                    creditos.append({"id": alt, "titulo": {"fuego": "Fuego de chimenea", "viento": "Viento suave", "ronroneo": "Ronroneo de gato", "lluvia": "Lluvia suave"}.get(alt[5:], alt[5:]),
                                      "autor": "creado por el canal", "licencia": "propio", "fuente": "sonido sintetizado", "segundos": round(len(a) / 48000)})
                     print("Pista propia (sintetizada):", alt[5:]); break
                 try:

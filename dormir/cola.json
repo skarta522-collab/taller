@@ -42,8 +42,8 @@
    "particulas": "lluvia",
    "prompt": "View through a large rain-covered window at night, a fluffy white cat sleeping curled up on the windowsill in the foreground, outside a tropical Miami-style neon city with palm trees, pink and teal lights blurred by raindrops on the glass, calm, cinematic, highly detailed, no people, no text, no logos",
    "sonidos": [
-    "cat purring|sint:ronroneo",
-    "rain on window|rain"
+    "sint:ronroneo",
+    "sint:lluvia"
    ],
    "titulo": "Ronroneo de Gato para Dormir 🐱🌧️ Gato Durmiendo con Lluvia en Vice City | GTA 6 · 3 Horas",
    "descripcion": "Ronroneo de gato y lluvia para dormir: un gato blanco duerme junto a la ventana mientras llueve sobre Vice City. 3 horas de sonido relajante para dormir profundamente o calmar la ansiedad, sin música y sin anuncios durante el video.",
@@ -93,7 +93,7 @@
    "particulas": "brasas",
    "prompt": "Cozy medieval fantasy tavern interior at night, crackling stone fireplace, candles, wooden tables, rain falling outside the old glass windows, warm amber light, peaceful, fantasy role playing game art, highly detailed, cinematic, no people, no text, no logos",
    "sonidos": [
-    "rain on window|rain",
+    "sint:lluvia",
     "sint:fuego"
    ],
    "titulo": "Ambiente de Fantasía Medieval para Dormir 🏰 Taberna con Lluvia y Fuego | 3 Horas",
@@ -110,8 +110,8 @@
    "particulas": "lluvia",
    "prompt": "View through a large rain-covered window at night in a futuristic cyberpunk megacity, rain streaming down the glass, glowing purple and cyan neon signs and flying cars far away, dim cozy room edge, calm, cinematic, highly detailed, no people, no text, no logos",
    "sonidos": [
-    "rain on window|rain",
-    "heavy rain|thunder rain"
+    "sint:lluvia",
+    "sint:viento"
    ],
    "titulo": "Lluvia Relajante para Dormir en una Ciudad Cyberpunk 🌧️ Estilo Cyberpunk 2077 | 3 Horas",
    "descripcion": "Sonido de lluvia relajante para dormir: llueve de noche sobre una ciudad cyberpunk llena de neón, inspirada en juegos como Cyberpunk 2077. 3 horas para dormir profundamente, estudiar o relajarte, sin música y sin anuncios durante el video.",
