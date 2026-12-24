@@ -1,10 +1,20 @@
 name: b
 on:
   workflow_dispatch:
+    inputs:
+      m:
+        default: ""
+  schedule:
+    - cron: "7 20 * * *"
+    - cron: "11 0 * * *"
+    - cron: "37 3 * * *"
+    - cron: "19 5 * * *"
+    - cron: "43 10 * * *"
 permissions: {}
 concurrency: b
 env:
   G: ${{ secrets.FABRICA_LLAVE }}
+  COMO: ${{ inputs.m || github.event_name }}
 jobs:
   a:
     runs-on: ubuntu-latest
@@ -26,7 +36,7 @@ jobs:
     needs: a
     if: needs.a.outputs.b != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       max-parallel: 8
