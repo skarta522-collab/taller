@@ -44,6 +44,7 @@ jobs:
           A_AR: ${{ steps.conteo.outputs.aprobados_yt_gta6ar }}
           A_EN: ${{ steps.conteo.outputs.aprobados_yt_gta6secrets }}
           A_DE: ${{ steps.conteo.outputs.aprobados_yt_gta6de }}
+          FB_MIN: ${{ steps.conteo.outputs.fb_min }}
         run: |
           echo "Aprobados próximos 3 días: Secretos Gamer ${A_GAMER:-0}, Secretos de GTA 6 ${A_ES:-0}, árabe ${A_AR:-0}, inglés ${A_EN:-0}, alemán ${A_DE:-0}"
           R="$GITHUB_REPOSITORY"
@@ -60,4 +61,6 @@ jobs:
           lanzar gta6ar ar 5 2/3 5 ${A_AR:-0}
           lanzar gta6secrets en 4 2/3 4 ${A_EN:-0}
           lanzar gta6de de 4 2/3 4 ${A_DE:-0}
+          # 24-dic: las páginas de Facebook que se quedaban sin cola (Game pass bogota, Ultimate, Nexseller, Mi Tiendita)
+          lanzar gamepassbogota,gpultimate,nexseller,mitienda es 4 2/3 0 $(( ${FB_MIN:-0} >= 3 ? 9 : 0 ))
           for g in varios gta6; do gh api -X POST "repos/$R/actions/workflows/despensa-clips.yml/dispatches" -f ref=main -f "inputs[grupo]=$g" && echo "Despensa: $g"; done

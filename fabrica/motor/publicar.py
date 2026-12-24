@@ -90,7 +90,7 @@ def errocode_solos(E):
             continue
         E["aprobados"].append(k); print("APROBADO SOLO (Errocode, pasó la revisión):", k, datos)
 
-def avisar_nuevos(E, maximo=6):
+def avisar_nuevos(E, maximo=10):
     """19-dic: el aviso de 'Avisar lo que llega del taller' nunca corría (los flujos no viven en la rama videos), así que los
     reels del taller se quedaban sin aviso y sin aprobar. Ahora la fábrica busca aquí los reels nuevos de la rama, les hace la
     revisión y manda el aviso con Rechazar (avisar.py). Anota la hora en E["avisados"]; a las 2 h sin Rechazar quedan aprobados."""
@@ -103,6 +103,9 @@ def avisar_nuevos(E, maximo=6):
         if k in vistos or k.startswith(("prueba", "errocode_")): continue
         if not any(os.path.exists(os.path.join(V, k + s)) for s in (".mp4", "_liviano.mp4", "_vista.mp4", "_release.txt")): continue
         nuevos.append(k)
+    # 24-dic: primero los de las páginas de Facebook (los de YouTube no esperan este aviso para salir y le quitaban el turno)
+    _pg = lambda k: (open(os.path.join(V, k + "_pagina.txt")).read().strip() if os.path.exists(os.path.join(V, k + "_pagina.txt")) else "")
+    nuevos.sort(key=lambda k: _pg(k) in ("secretosgamer", "gta6es", "gta6secrets", "gta6de", "gta6ar"))
     for k in nuevos[:maximo]:
         r = subprocess.run(["python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "avisar.py"), V, k], capture_output=True, text=True)
         print(r.stdout.strip()[-400:], r.stderr.strip()[-300:])
@@ -412,7 +415,7 @@ def subir(k, pid, tok, pagina=None, cuando=None):
         from variante import texto_distinto; txt = texto_distinto(txt, pagina)
     try:  # 23-dic: Facebook toma la portada del comienzo: un arranque oscuro se aclara antes de subir (o no sale)
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import parecidos
-        claro = parecidos.aclarar_arranque(video)
+        claro = video if k.startswith("errocode_") else parecidos.aclarar_arranque(video)  # 24-dic: Errocode tiene su propio estilo oscuro (de 777)
     except Exception as e:  # noqa: BLE001
         print("No pude medir el arranque:", str(e)[:100]); claro = video
     if not claro: raise RuntimeError("arranque oscuro sin cuadro claro en los primeros 8 s: no se sube " + k)
