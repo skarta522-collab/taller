@@ -932,7 +932,9 @@ def de_reserva(pagina):
 
 def espera_fondo(f):
     """20-dic: un guion rechazado por fondo repetido espera 24 h en la cola (hasta que haya video libre del juego)."""
-    try: return time.time() - json.load(open(f)).get("fondo_espera", 0) < 86400
+    # 23-dic: 24 h frenaban 23 guiones en árabe; la despensa trae pedacitos nuevos varias veces al día, así que se
+    # reintenta a las 6 h (el bloqueo de tomas repetidas sigue igual de duro). FONDO_ESPERA_H lo cambia.
+    try: return time.time() - json.load(open(f)).get("fondo_espera", 0) < float(os.environ.get("FONDO_ESPERA_H", "6")) * 3600
     except Exception: return False  # noqa: BLE001
 
 def uno(pagina="nivelpro"):
@@ -1050,6 +1052,7 @@ palabra EXACTA del texto traducido que la reemplaza, una sola palabra tal como a
 etiqueta traducida en MAYÚSCULAS, mismo orden), "guarda" (la palabra con que empieza la frase de guardar el video), "mira" (la palabra con que
 empieza la frase que muestra el mapa o los códigos), "publicacion" (texto para la publicación de YouTube Shorts con 1 pregunta y hashtags, incluye #Shorts).
 Reglas: cambia la frase final de WhatsApp por "CIERRE". Los números de códigos dilos en palabras. No inventes datos nuevos.
+EXTRA_IDIOMA
 Palabras clave originales: PALABRAS
 Etiquetas originales: ETIQUETAS
 Texto original: TEXTO"""
@@ -1124,7 +1127,10 @@ def traducir_hechos(maximo=2):
             if clave in ya or hechos >= maximo: continue
             pal = [e["palabra"] if isinstance(e["palabra"], str) else e["palabra"][0] for e in C.get("escenas", [])]
             try:
-                T = gemini(TRADUCIR.replace("IDIOMA", nombre).replace("PALABRAS", json.dumps(pal, ensure_ascii=False))
+                _extra = ("En árabe escribe TODOS los nombres propios (juegos, personajes, lugares, contenidos descargables, marcas) con letras "
+                          "árabes según cómo suenan, por ejemplo رزيدنت إيفل; la única palabra en letras latinas permitida es GTA. "
+                          "Pon puntos y comas árabes (، .) cada pocas palabras para que la voz haga pausas.") if lg == "ar" else ""
+                T = gemini(TRADUCIR.replace("EXTRA_IDIOMA", _extra).replace("IDIOMA", nombre).replace("PALABRAS", json.dumps(pal, ensure_ascii=False))
                            .replace("ETIQUETAS", json.dumps([e["etiqueta"] for e in C.get("escenas", [])], ensure_ascii=False)).replace("TEXTO", C["texto"]))
             except Exception as e:  # noqa: BLE001
                 print("No pude traducir", clave, str(e)[:100]); return hechos
@@ -1145,6 +1151,12 @@ def traducir_hechos(maximo=2):
                     e["palabra"] = [lim(p), n] if n > 1 else lim(p); e["etiqueta"] = str(t).upper()[:40]
                 faltan = [w for w in ([N["palabra_guarda"], N["palabra_revelacion"]] if C.get("tipo") != "historia" else []) + [N["palabra_cierre"]] + [lim(p) for p in T.get("palabras", [])[:len(N["escenas"])]] if lim(w) not in toks]
                 if faltan or len(T.get("palabras", [])) < len(N["escenas"]): print("Traducción descartada", clave, "- no encuentro:", faltan); continue
+                try:  # 23-dic: la prueba árabe tradujo bien pero el armado la rechazó 3 veces (nombres en letras latinas):
+                    # se revisa aquí con la misma regla del armado, y lo que no pasa no entra a la cola
+                    import voz_limpia
+                    pv = voz_limpia.problemas(N["texto"], lg)
+                    if pv: print("Traducción descartada", clave, "-", "; ".join(pv)); continue
+                except ImportError: pass
                 json.dump(N, open(os.path.join(COLA, clave + ".json"), "w"), ensure_ascii=False, indent=1)
                 hechos += 1; print("GUION traducido:", clave)
             except Exception as e:  # noqa: BLE001

@@ -75,7 +75,10 @@ jobs:
             despensa) cmd="python3 motor/piloto.py despensa $N" ;;
             piloto) cmd="env REELS_POR_DIA=$N python3 motor/piloto.py" ;;
             kratox) cmd="env REELS_POR_DIA=$N python3 motor/kratox_diario.py" ;;
-            errocode) cmd="python3 motor/errocode_reel.py $N" ;;
+            errocode)  # 23-dic: Errocode sale lunes, miércoles y viernes (motor/ritmo.json): con 12 en reserva no se arma más
+              git fetch -q --depth 1 --filter=blob:none origin videos 2>/dev/null || true
+              if python3 motor/ritmo.py errocode FETCH_HEAD | grep -q "fabricar: no"; then echo "Errocode: reserva llena, hoy no se arma (ritmo.json)."; exit 0; fi
+              cmd="python3 motor/errocode_reel.py $N" ;;
             escenas) cmd="python3 motor/escenas.py despensa $N" ;;
             *) echo "Trabajo desconocido"; exit 1 ;;
           esac
