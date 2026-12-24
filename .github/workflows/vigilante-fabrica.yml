@@ -18,21 +18,46 @@ jobs:
     runs-on: ubuntu-latest
     if: vars.VIGILANTE != 'no'
     steps:
+      # 23-dic (el dueño: "se supone que la fábrica trabaja sola"): antes de lanzar, se mide el RESULTADO (Shorts que pasan
+      # la revisión para los próximos 3 días, por canal) y los rechazos reparables vuelven solos a la cola ya corregidos.
+      # Solo números en este registro público; el detalle queda en la rama privada (conteo.json).
+      - name: Contar aprobados y reparar la cola
+        id: conteo
+        continue-on-error: true
+        env:
+          LLAVE: ${{ secrets.FABRICA_LLAVE }}
+        run: |
+          [ -n "$LLAVE" ] || { echo "sin llave"; exit 0; }
+          git clone -q --depth 1 "https://x-access-token:${LLAVE}@github.com/skarta522-collab/fabrica-reels.git" f
+          cd f && git clone -q --depth 1 --filter=blob:limit=200k --sparse --branch videos "https://x-access-token:${LLAVE}@github.com/skarta522-collab/fabrica-reels.git" vj
+          dia=$(TZ=America/Bogota date +%Y-%m-%d)
+          python3 motor/lote_noche.py vj /tmp/tanda "$dia" 3 > /tmp/lote.txt 2>&1 || true
+          python3 motor/reparar_cola.py /tmp/tanda/lista.json vj vj/conteo.json | sed -E 's/[a-z0-9_]{12,}/[reel]/g'
+          git config --global user.name fabrica; git config --global user.email fabrica@users.noreply.github.com
+          if [ -n "$(git status --porcelain reels/cola)" ]; then git add reels/cola && git commit -qm "Vigilante: rechazos reparables de vuelta a la cola" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done; fi
+          cd vj && git add conteo.json && git commit -qm "Conteo del vigilante" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done || true
       - name: Una tanda por canal, siempre
         env:
           GH_TOKEN: ${{ github.token }}
+          A_GAMER: ${{ steps.conteo.outputs.aprobados_yt_gamer }}
+          A_ES: ${{ steps.conteo.outputs.aprobados_yt_es }}
+          A_AR: ${{ steps.conteo.outputs.aprobados_yt_gta6ar }}
+          A_EN: ${{ steps.conteo.outputs.aprobados_yt_gta6secrets }}
+          A_DE: ${{ steps.conteo.outputs.aprobados_yt_gta6de }}
         run: |
+          echo "Aprobados próximos 3 días: Secretos Gamer ${A_GAMER:-0}, Secretos de GTA 6 ${A_ES:-0}, árabe ${A_AR:-0}, inglés ${A_EN:-0}, alemán ${A_DE:-0}"
           R="$GITHUB_REPOSITORY"
           vivas=$(gh api "repos/$R/actions/workflows/tanda-idioma.yml/runs?per_page=60" --jq '[.workflow_runs[] | select(.status != "completed") | .display_title] | join(",")')
           echo "Tandas vivas: ${vivas:-ninguna}"
-          lanzar() {  # paginas idioma cantidad parte traducir
+          lanzar() {  # paginas idioma cantidad parte traducir aprobados
+            if [ "${6:-0}" -ge 9 ]; then echo "$1: ya tiene ${6} aprobados para 3 días, no hace falta otra tanda"; return; fi
             if echo ",$vivas," | grep -q ",Tanda $1,"; then echo "$1: ya tiene tanda corriendo o en fila"; return; fi
             gh api -X POST "repos/$R/actions/workflows/tanda-idioma.yml/dispatches" -f ref=main -f "inputs[paginas]=$1" -f "inputs[idioma]=$2" \
               -f "inputs[cantidad]=$3" -f "inputs[parte]=$4" -f "inputs[traducir]=$5" && echo "$1: tanda nueva ($3 reels)"
           }
-          lanzar secretosgamer es 5 1/3 0
-          lanzar gta6es es 4 0/3 0
-          lanzar gta6ar ar 5 2/3 5
-          lanzar gta6secrets en 4 2/3 4
-          lanzar gta6de de 4 2/3 4
+          lanzar secretosgamer es 5 1/3 0 ${A_GAMER:-0}
+          lanzar gta6es es 4 0/3 0 ${A_ES:-0}
+          lanzar gta6ar ar 5 2/3 5 ${A_AR:-0}
+          lanzar gta6secrets en 4 2/3 4 ${A_EN:-0}
+          lanzar gta6de de 4 2/3 4 ${A_DE:-0}
           for g in varios gta6; do gh api -X POST "repos/$R/actions/workflows/despensa-clips.yml/dispatches" -f ref=main -f "inputs[grupo]=$g" && echo "Despensa: $g"; done

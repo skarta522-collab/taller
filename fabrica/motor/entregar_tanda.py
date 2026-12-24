@@ -108,6 +108,12 @@ def main():
             fuera.append((x["clave"], f"tramo negro {n[0][0]:.1f}-{n[0][1]:.1f} s")); os.remove(f); continue
         e = escena_por_registro(x["clave"]) or escena_repetida(f)
         o = oscuros(f)
+        if os.environ.get("REVISION") == "flexible":  # 23-dic: tramo oscuro corto o 3-4 tomas de una escena = aviso;
+            # la misma escena en la mitad del video o más, o 5 tomas o más de una escena (parece congelado), sigue fuera
+            m = re.search(r"misma escena en (\d+) de (\d+) cuadros", e or ""); n = re.search(r"(\d+) tomas de la misma escena", e or "")
+            grave = (m and int(m.group(1)) / int(m.group(2)) >= 0.5) or (n and int(n.group(1)) >= 5)
+            if e and not grave: x.setdefault("aviso", []).append(e); e = ""
+            if o: x.setdefault("aviso", []).append(f"tramo casi negro corto hacia el segundo {o[0]}"); o = []
         if o: e = (e + "; " if e else "") + f"tramo casi negro hacia el segundo {o[0]}"
         if e:
             fuera.append((x["clave"], e)); os.remove(f); continue

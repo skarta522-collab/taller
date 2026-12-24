@@ -13,6 +13,7 @@ CIERRE = {
            ["SUSCRÍBETE A SECRETOS GAMER", "TRUCOS Y SECRETOS\\NDE TODOS LOS JUEGOS", "SUSCRÍBETE", "", "VIDEOS NUEVOS CADA DÍA"]),
     "de": ("Abonniere für mehr GTA 6 Geheimnisse.", "gta6de", "Abonniere",
            ["ABONNIEREN FÜR MEHR", "JEDEN TAG NEUE GTA 6 GEHEIMNISSE", "ABONNIEREN", "", "NEUE TRICKS JEDEN TAG"]),
+    "ar": ("اشترك لمزيد من أسرار GTA 6.", "gta6ar", "اشترك", ["اشترك للمزيد", "أسرار GTA 6 كل يوم", "اشترك", "", "خدع جديدة كل يوم"]),  # 23-dic
     "en": ("Subscribe for more GTA 6 secrets.", "gta6secrets", "Subscribe",
            ["SUBSCRIBE FOR MORE", "GTA 6 SECRETS EVERY DAY", "SUBSCRIBE", "", "NEW TRICKS EVERY DAY"]),
 }
@@ -27,7 +28,8 @@ def frases(t):
 def rehacer(C):
     idioma = C.get("idioma") or "es"
     voz, pagina, palabra, cierre = CIERRE[idioma]
-    texto = " ".join(f for f in frases(C["texto"]) if not QUITAR.search(f)) + " " + voz
+    texto = " ".join(f for f in frases(C["texto"]) if not QUITAR.search(f))
+    if voz not in texto: texto += " " + voz  # 23-dic: el árabe ya trae su cierre: no se repite
     N = dict(C)
     N.update({"clave": C["clave"] + "_yt", "texto": texto, "pagina": pagina, "cierre": cierre, "palabra_cierre": palabra,
               "publicacion": R.limpiar_publicacion(C.get("publicacion", ""), True), "voz_elegida": False, "logo": "vacio.png",
