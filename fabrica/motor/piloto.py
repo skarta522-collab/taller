@@ -994,6 +994,8 @@ def uno(pagina="nivelpro"):
         if r.returncode in (9, 10) and intento < 2:  # 23-dic: terminado pero parecido u oscuro: otra vez con OTRAS tomas, no se bota
             CONTEO["terminados_rechazados"] += 1; env_r["FONDOS_OTRAS"] = str(intento + 1)
             print("Terminado y rechazado (", "parecido" if r.returncode == 10 else "arranque oscuro", "): lo rearmo con otras tomas"); continue
+        if r.returncode == 7 and intento < 2 and not env_r.get("FONDOS_INTENTOS"):  # 24-dic: antes de rendirse, busca con más paciencia y otras tomas
+            env_r["FONDOS_INTENTOS"] = "80"; env_r["FONDOS_OTRAS"] = "b"; print("Fondo repetido: busco otra vez con más tomas de la despensa"); continue
         if r.returncode == 7 and not C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") == "si":
             # 21-dic ("nada repetitivo"): si no queda video libre, el mismo truco sale con imágenes propias animadas
             # (ilustraciones nuevas de cada momento + movimiento), que nunca repiten fondo.

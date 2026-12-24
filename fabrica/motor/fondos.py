@@ -333,7 +333,7 @@ def elegir(C, clips, fuentes, clave):
             rnd.shuffle(cand)
             for s in cand:
                 c = _cruce(s, s + L, usado.get(fid_, []) + [(m[1], m[2]) for m in mio if m[0] == fid_])
-                if c <= TOLERA and intentos >= 25: c = L  # 22-dic: sin revisar la imagen no se acepta (antes pasaba sin control)
+                if c <= TOLERA and intentos >= int(os.environ.get("FONDOS_INTENTOS", "25")): c = L  # 22-dic: sin revisar la imagen no se acepta (antes pasaba sin control)
                 elif c <= TOLERA:  # huella de imagen: misma toma desde otra dirección = repetida
                     intentos += 1
                     hs = [huella(f, s + 0.4), huella(f, s + L / 2)]
