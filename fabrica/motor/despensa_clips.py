@@ -24,6 +24,27 @@ GTA = "Grand Theft Auto VI"
 SEG = float(os.environ.get("DESPENSA_SEG", "6"))                    # segundos de cada pedacito
 TOPE_MB = {"gta6": 1500, "varios": 1500, "relleno": 800}           # espacio máximo de cada trabajador
 META = {"gta6": 160, "varios": 220, "relleno": 80}                  # pedacitos en stock (~3 días de tandas)
+if os.environ.get("DESPENSA_META"): META = {k: int(os.environ["DESPENSA_META"]) for k in META}  # 23-dic: a pedido, más stock
+PROPIOS_MAX = int(os.environ.get("DESPENSA_PROPIOS", "2"))            # clips propios por vuelta (a pedido, todos los nuevos)
+VENTA_NO = ("microsoft", "rockstar")                                  # editoras que no van en páginas que venden
+
+
+def archive():
+    """23-dic: fuentes con permiso y descarga directa de archive.org (temas/fuentes_archive.json). Se baja un tramo de
+    10 min por vez (#ss=), sin sonido y sin bordes (logos, nombres de jugadores, minimapa)."""
+    try: D = json.load(open(os.path.join(RAIZ, "temas", "fuentes_archive.json")))["fuentes"]
+    except Exception: return []  # noqa: BLE001
+    out, dia = [], int(time.time() // 86400)
+    for x in D:
+        c = re.findall(r'"([^"]+)"', x.get("credito", ""))
+        cred = (c[0] + " (editado)") if c else "Gameplay de uso libre: " + x["id"] + " (archive.org)"
+        if "CC BY" in x.get("licencia", ""): cred += " · " + x.get("licencia")
+        no_venta = any(e in x.get("editora", "").lower() for e in VENTA_NO)
+        for a in x.get("archivos", []):
+            tramos = list(range(0, max(int(a.get("segundos", 600)) - 60, 1), 600))
+            ss = tramos[dia % len(tramos)]
+            out.append((a["url"] + f"#ss={ss}", a["juego"], x["id"] + " " + a["url"].rsplit("/", 1)[-1][:60], cred, False, no_venta))
+    return out
 POR_FUENTE = int(os.environ.get("DESPENSA_POR_FUENTE", "10"))
 MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "12"))
 VIEJO_DIAS = 3                                                      # lo usado se borra a los 3 días
@@ -153,6 +174,9 @@ def cortar(fuente, f, ya, n=POR_FUENTE, propio=False):
         dst = os.path.join(TRAB, nombre + ".mp4")
         if propio:  # sus clips: no se vuelven a subir, solo se etiquetan
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(s), "-i", f, "-t", str(SEG), "-vf", "scale=-2:360", "-c:a", "aac", dst], check=False)
+        elif "archive.org/" in fuente:  # 23-dic: sin el sonido original y sin bordes (logos, nombres, minimapa)
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(s), "-i", f, "-t", str(SEG), "-vf", "crop=iw*0.80:ih*0.74:iw*0.10:ih*0.14,scale=-2:720,fps=30",
+                            "-af", "volume=0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", dst], check=False)
         else:
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(s), "-i", f, "-t", str(SEG), "-vf", "scale=-2:720,fps=30",
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", dst], check=False)
@@ -186,6 +210,8 @@ def fuentes_de(grupo):
     out = []
     es_gta = lambda j: "grand theft auto vi" in (j or "").lower() or "gta 6" in (j or "").lower() or (j or "").lower().strip() in ("gta vi", "gta6")
     if grupo in ("gta6", "varios"):
+        for t in archive():  # 23-dic: gameplay con permiso de archive.org
+            if es_gta(t[1]) == (grupo == "gta6"): out.append(t)
         for c in clips_xbox():  # sus clips primero
             if bool(es_gta(c.get("juego"))) == (grupo == "gta6") and c.get("juego"):
                 out.append(("rama:clips-xbox/" + c["archivo"], c["juego"], c.get("titulo") or c["archivo"], "Gameplay propio grabado en Xbox", True))
@@ -264,6 +290,10 @@ def fuentes_de(grupo):
 
 def bajar(u, f):
     import hacer_reel
+    m = re.search(r"#ss=(\d+)$", u)
+    if m:  # 23-dic: archive.org: solo un tramo de 10 min, sin bajar el archivo entero
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", m.group(1), "-i", u[:m.start()], "-t", "600", "-c", "copy", f], check=True, timeout=900)
+        return
     if u.startswith("rama:") or u.lower().split("?")[0].endswith((".mp4", ".mov", ".webm")):
         hacer_reel.bajar_video(u, f); return
     subprocess.run(["yt-dlp", "-q", "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4",
@@ -310,6 +340,7 @@ def trabajar(grupo):
     F = fuentes_de(grupo)
     # orden: gameplay de creadores con permiso (lo que más se parece al truco real) > sus clips > tráileres oficiales;
     # dentro de cada tipo, lo que menos se ha usado. Sus clips: máximo 2 por vuelta para que entren las demás fuentes.
+    F = [t if len(t) == 6 else t + (False,) for t in F]
     tipo = lambda t: 1 if t[4] else (2 if "tráiler" in t[2].lower() or t[3].startswith("Tráiler") else 0)
     F = [t for t in F if len(ya.get(t[0], [])) < POR_FUENTE]
     F.sort(key=lambda t: (len(ya.get(t[0], [])) > 0, tipo(t), random.random()))
@@ -317,13 +348,13 @@ def trabajar(grupo):
     for t in F:
         if t[4]:
             vistos_p += 1
-            if vistos_p > 2: continue
+            if vistos_p > PROPIOS_MAX: continue
         G.append(t)
     F = G
     F = a_pedido(grupo, F)  # lo que la fábrica pidió exacto va primero
     nuevos, hechas = [], 0
     por_juego = {}
-    for u, juego, titulo, cred, propio in F:
+    for u, juego, titulo, cred, propio, no_venta in [t if len(t) == 6 else t + (False,) for t in F]:
         if grupo == "varios" and por_juego.get(juego, 0) >= 2: continue  # 22-dic: variedad de juegos
         if hechas >= MAX_FUENTES or time.time() - t0 > 40 * 60 or len(libres) + len(nuevos) >= META[grupo]: break
         if len(ya.get(u, [])) >= POR_FUENTE * 2: continue
@@ -341,7 +372,7 @@ def trabajar(grupo):
                 except Exception as e: print("No subí un pedacito:", str(e)[:80]); continue  # noqa: BLE001
             nuevos.append({"id": p["id"], "grupo": grupo, "juego": juego, "fuente": u, "a": p["a"], "b": p["b"], "propio": propio,
                            "credito": cred, "titulo": titulo[:100], "etiquetas": p.get("etiquetas", {}), "palabras": p.get("palabras", []),
-                           "ia": p.get("ia", False), "creado": int(time.time())})
+                           "ia": p.get("ia", False), "creado": int(time.time()), **({"no_venta": True} if no_venta else {})})
         try: os.remove(f)
         except Exception: pass  # noqa: BLE001
         hechas += 1; por_juego[juego] = por_juego.get(juego, 0) + 1
@@ -357,7 +388,7 @@ def guardar_indice(R, grupo, I):
 
 
 # ---------------------------------------------------------------- lo que usa fondos.py
-def para_reel(juego, texto, n=10, excluir=()):
+def para_reel(juego, texto, n=10, excluir=(), venta=False):
     """Pedacitos de la despensa para un reel: del mismo juego, sin usar, los que más coinciden con lo que dice el narrador."""
     g = "gta6" if "vi" in (juego or "").lower().split()[-1:] or "gta 6" in (juego or "").lower() else "varios"
     try: I = leer_indice(g)
@@ -366,7 +397,7 @@ def para_reel(juego, texto, n=10, excluir=()):
     nj = norm(juego) - {"the", "of", "de"}
     W = norm(texto)
     U = usados_recientes()
-    cand = [x for x in I if x["id"] not in U and x["id"] not in excluir and (g == "gta6" or (nj and nj & norm(x.get("juego"))))]
+    cand = [x for x in I if x["id"] not in U and x["id"] not in excluir and not (venta and x.get("no_venta")) and (g == "gta6" or (nj and nj & norm(x.get("juego"))))]
     parte = os.environ.get("DESPENSA_PARTE", "")  # 22-dic: tandas en paralelo: cada una usa su parte de la despensa (no chocan)
     if re.match(r"^\d+/\d+$", parte):
         import zlib; i, n = map(int, parte.split("/")); cand = [x for x in cand if zlib.crc32(x["id"].encode()) % n == i]

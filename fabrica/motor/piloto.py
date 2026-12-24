@@ -777,8 +777,10 @@ def guion_desde_tema(pagina="nivelpro"):
     _hechos_hoy[0] += 1
     for t in temas:
         if t["clave"] in hechos or not t.get("video"): continue
-        if pagina == "gta6es" and "grand theft auto vi" not in str(t.get("juego", "")).lower(): continue  # 23-dic: ese canal es solo GTA 6
-        if _SIN_GTA[0] and pagina != "gta6es" and "grand theft auto vi" in str(t.get("juego", "")).lower(): continue
+        # 23-dic (el dueño: "no importa el nombre del canal. Subimos lo que nos funcione"): Secretos de GTA 6 va con GTA 6
+        # primero y, cuando no queda GTA 6 libre, con otros juegos grandes, igual que los demás canales
+        if pagina == "gta6es" and not _SIN_GTA[0] and "grand theft auto vi" not in str(t.get("juego", "")).lower(): continue
+        if _SIN_GTA[0] and "grand theft auto vi" in str(t.get("juego", "")).lower(): continue
         if not muestra(t): print("Truco sin imágenes del truco, lo salto:", t["clave"]); continue
         if t.get("serie_cap"):  # 20-dic: serie por capítulos: va en orden y con datos de la wiki de jugadores
             sc = t["serie_cap"]
@@ -943,7 +945,7 @@ def uno(pagina="nivelpro"):
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
-    if _SIN_GTA[0] and pagina != "gta6es":  # 23-dic: sin GTA 6 libre, otros juegos
+    if _SIN_GTA[0]:  # 23-dic: sin GTA 6 libre, otros juegos (también Secretos de GTA 6)
         try: propios = [x for x in propios if not _es_gta(json.load(open(x)))]
         except Exception: pass  # noqa: BLE001
     if pagina in IDIOMAS and not propios: print("No hay guiones traducidos para", pagina); return None
@@ -1059,7 +1061,7 @@ def despensa(n):
     with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o:
         o.write("guiones=" + str(len(escritos)) + "\n")
 
-TRADUCIR = """Traduce este guion de un reel de GTA 6 (truco, historia o noticia) del español al IDIOMA, natural, como lo diría un creador nativo de Shorts de videojuegos.
+TRADUCIR = """Traduce este guion de un reel de videojuegos (truco, historia o noticia) del español al IDIOMA, natural, como lo diría un creador nativo de Shorts de videojuegos.
 Devuelve JSON con: "titulo" (máx 45 letras), "texto" (la narración completa traducida), "palabras" (lista: para cada palabra clave original, la
 palabra EXACTA del texto traducido que la reemplaza, una sola palabra tal como aparece en "texto", en el mismo orden), "etiquetas" (lista con cada
 etiqueta traducida en MAYÚSCULAS, mismo orden), "guarda" (la palabra con que empieza la frase de guardar el video), "mira" (la palabra con que
@@ -1114,7 +1116,10 @@ def traducir_hechos(maximo=2):
         return max([(v.get("vistas") or 0) + 20 * ((v.get("guardados") or 0) + (v.get("compartidos") or 0)) for v in vistas
                     if any(c and c in str(v.get("texto", "")).lower() for c in cab)] or [0])
     todos = sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]
-    for f in sorted(todos, key=lambda f: -puntos(f)):
+    def _gta(f):
+        try: return "vi" in str(json.load(open(f)).get("juego", "")).lower().split()[-1:]
+        except Exception: return False  # noqa: BLE001
+    for f in sorted(todos, key=lambda f: (not _gta(f), -puntos(f))):  # 23-dic: GTA 6 primero
         if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
@@ -1132,10 +1137,10 @@ def traducir_hechos(maximo=2):
             if os.environ.get("TRADUCIR_SOLO") and lg not in os.environ["TRADUCIR_SOLO"].split(","): continue
             nombre, pag, voces, cierre, serie = IDIOMA_DE[lg]
             # 22-dic (el dueño: "en árabe ... podemos subir los reels de otros juegos ... para hacer pruebas"): el canal árabe
-            # recibe también otros juegos; inglés y alemán siguen solo con GTA 6.
-            if not es_gta:
-                if lg != "ar": continue
-                cierre, serie = "اشترك لمزيد من أسرار الألعاب.", "أسرار الألعاب"
+            # recibe también otros juegos; 23-dic: inglés y alemán también (GTA 6 primero).
+            if not es_gta:  # 23-dic (el dueño): los canales de GTA 6 también llevan otros juegos grandes, GTA 6 primero
+                cierre, serie = {"ar": ("اشترك لمزيد من أسرار الألعاب.", "أسرار الألعاب"), "en": ("Subscribe for more gaming secrets.", "GAMING SECRETS"),
+                                 "de": ("Abonniere für mehr Gaming-Geheimnisse.", "GAMING GEHEIMNISSE")}[lg]
             clave = f"{lg}_{C['clave']}"
             if clave in ya or hechos >= maximo: continue
             pal = [e["palabra"] if isinstance(e["palabra"], str) else e["palabra"][0] for e in C.get("escenas", [])]
