@@ -127,6 +127,9 @@ def poner_whatsapp():
     except Exception as e:  # noqa: BLE001
         print("Sin números de WhatsApp de las páginas:", str(e)[:120])
 
+# 23-dic: cada corrida empezaba la rotación en nivelpro; con 3 reels por corrida, gpultimate, Nexseller y Mi Tiendita
+# casi nunca recibían (0 reels hechos para Nexseller y Mi Tiendita). Ahora el arranque cambia cada hora.
+_ROT0 = int(time.time() // 3600)
 ROTACION = [x.strip() for x in (os.environ.get("PAGINAS_ROTACION") or "nivelpro,gamepassbogota,kratox,gpultimate,nexseller,mitienda,gta6secrets,gta6de,gta6ar,secretosgamer").split(",") if x.strip() in PAGINAS] or ["nivelpro"]
 REGLAS_HISTORIA = """Eres el guionista de Nivel Pro (Colombia). Escribe el guion de un reel vertical de 30 a 40 segundos,
 narrado por una voz latina, que cuenta la historia de un videojuego sobre su tráiler oficial (cinemáticas).
@@ -1031,7 +1034,7 @@ def despensa(n):
     for i in range(n + 3):
         if len(escritos) >= n or fallas >= 2: break
         if time.time() - t_ini > 45 * 60: print("Se acabó el tiempo de la despensa: guardo lo escrito."); break  # 21-dic
-        pag = ROTACION[i % len(ROTACION)]
+        pag = ROTACION[(i + _ROT0) % len(ROTACION)]
         try:
             f = guion_desde_tema(pag)
         except Exception as e:  # noqa: BLE001
@@ -1224,7 +1227,7 @@ def main():
         if time.time() - inicio > 40 * 60:  # el trabajo tiene 60 min: no empezar otro reel y guardar los hechos
             print("Se acabó el tiempo: guardo los", len(hechos), "reels hechos."); break
         try:
-            pag = ROTACION[i % len(ROTACION)]
+            pag = ROTACION[(i + _ROT0) % len(ROTACION)]
             k = uno(pag)
         except Exception as e:  # noqa: BLE001  un reel que falla no tumba los demás
             errores += 1; print("ERROR en un reel:", type(e).__name__, str(e)[:200])
