@@ -160,7 +160,7 @@ _LLAVES_MALAS, _TURNO, _MODELOS_POR = set(), [0], {}
 #   1 Gemini Flash (el más nuevo)  2 OpenRouter gratis (GLM 5.3, Nemotron 3 Ultra; su "openrouter/free" elige solo el mejor libre)
 #   3 GLM 4.5 Flash de Z.ai  4 Gemini Flash-Lite  5 Gemma (la más grande)  6 SambaNova (si hay llave)
 # El medidor reordena solo con lo que funciona de verdad (medidor/ia_orden.json en la rama datos-medidor).
-CADENA_DEFECTO = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "sambanova", "groq"]
+CADENA_DEFECTO = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "cloudflare", "sambanova", "groq"]
 _IA_ULTIMA, _CADENA = [""], []
 def cadena():
     if _CADENA: return _CADENA
@@ -178,7 +178,7 @@ def cadena():
     print("Orden de las IA:", " > ".join(_CADENA)); return _CADENA
 
 FILTROS = {"gemini_flash": lambda m: "gemma" not in m and "lite" not in m, "gemini_lite": lambda m: "lite" in m, "gemma": lambda m: "gemma" in m}
-RESPALDOS = {"openrouter": "OPENROUTER_API_KEY", "glm": "GLM_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "groq": "GROQ_API_KEY"}
+RESPALDOS = {"openrouter": "OPENROUTER_API_KEY", "glm": "GLM_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "groq": "GROQ_API_KEY", "cloudflare": "CLOUDFLARE_AI_TOKEN"}
 
 def gemini(prompt):
     """Pide un guion (JSON) a la mejor IA disponible, siguiendo la cadena. Guarda en _IA_ULTIMA cuál respondió."""
@@ -233,17 +233,28 @@ def respaldo_ia(prompt, solo=None):
                 # GitHub Models se probó el 19-dic: ya no responde (solo devuelve "OK"); no se usa
                 ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions",  # EE. UU., modelos gratis (:free), sin tarjeta
                  [os.environ.get("OPENROUTER_MODELO", "")] + ["z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/free"]),
+                # 23-dic: Cloudflare Workers AI (ya conectado para imágenes; plan gratis 10.000 neurons/día, no cobra):
+                # respaldo de texto cuando Gemini, OpenRouter y GLM se quedan sin cupo (tandas en inglés, alemán y árabe vacías)
+                ("CLOUDFLARE_AI_TOKEN", "https://api.cloudflare.com/client/v4/accounts/" + os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip() + "/ai/v1/chat/completions",
+                 [os.environ.get("CLOUDFLARE_MODELO_TEXTO", "")] + ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/qwen/qwen3-30b-a3b-fp8"]),
                 ("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions",  # EE. UU., nivel gratis, sin tarjeta
                  [os.environ.get("SAMBANOVA_MODELO", "")] + ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b", "DeepSeek-V3.1"])]
     for nombre, url, modelos in opciones:
         if solo and nombre != solo: continue
         llave = os.environ.get(nombre, "").strip()
         if not llave: continue
+        if nombre == "CLOUDFLARE_AI_TOKEN":
+            if not os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip(): continue
+            try:  # freno al cupo gratis (temas/recursos.json), compartido con las imágenes
+                sys.path.insert(0, os.path.join(RAIZ, "motor")); import recursos
+                if not recursos.puede("cloudflare_texto"): print("Cloudflare texto: cupo del día casi lleno"); continue
+                recursos.contar("cloudflare_texto")
+            except Exception: pass  # noqa: BLE001
         for m in [x for x in modelos if x]:
             if (nombre, m) in _RESPALDO_MALO: continue
             try:
                 r = pedir(url, llave, m); print("Respaldo de IA usado:", nombre.split("_")[0], m)
-                _IA_ULTIMA[0] = {"OPENROUTER_API_KEY": "openrouter", "GLM_API_KEY": "glm", "SAMBANOVA_API_KEY": "sambanova"}.get(nombre, nombre) + ":" + m
+                _IA_ULTIMA[0] = {"OPENROUTER_API_KEY": "openrouter", "GLM_API_KEY": "glm", "SAMBANOVA_API_KEY": "sambanova", "CLOUDFLARE_AI_TOKEN": "cloudflare"}.get(nombre, nombre) + ":" + m
                 return r
             except urllib.error.HTTPError as e:
                 cuerpo_e = ""
