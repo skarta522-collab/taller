@@ -37,7 +37,7 @@ Proporciones de 0 a 1 del cuadro completo (x desde la izquierda, y desde arriba)
 "barco_blanco_entra_en_pantalla":0,"barco_blanco_sale_de_pantalla":0}}"""
 PREGUNTAS = {"corto": CORTO, "largo": LARGO, "medir": MEDIR}
 
-def pedir(url, datos=None, cab=None, metodo=None, espera=300):
+def pedir(url, datos=None, cab=None, metodo=None, espera=120):
     q = urllib.request.Request(url, json.dumps(datos).encode() if datos is not None else None, cab or {}, method=metodo)
     with urllib.request.urlopen(q, timeout=espera) as r: return json.loads(r.read() or b"{}")
 
@@ -82,7 +82,7 @@ def guardar(nombre, obj):
     except urllib.error.HTTPError: pass
     pedir(u, d, c, "PUT")
 
-L = modelos(); print("Modelos:", L)
+L = os.environ.get("OJO_MODELOS", "").split() or modelos(); print("Modelos:", L)
 for i, x in enumerate(os.environ["OJO_LISTA"].split()):
     vid, tipo = x.rsplit(":", 1)
     if i: time.sleep(8)
