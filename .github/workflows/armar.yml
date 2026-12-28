@@ -107,7 +107,13 @@ jobs:
           # Ahora, si hay choque, se queda la versión de esta tanda (-X theirs en un rebase = el commit que se reaplica).
           for i in 1 2 3 4 5; do
             if git pull -q --rebase -X theirs origin main; then git push -q origin HEAD:main && { echo "Guardado."; exit 0; }
-            else git rebase --abort 2>/dev/null || true; fi
+            else
+              # 28-dic: un archivo borrado por otra tanda y cambiado por esta ("modify/delete") frenaba el guardado: se queda el de esta tanda
+              git status --porcelain | awk '$1 ~ /^(DU|UD|AU|UA|DD|AA)$/ {print $2}' | while read -r x; do
+                if [ -e "$x" ]; then git add -- "$x"; else git rm -q -- "$x" 2>/dev/null || true; fi; done
+              if GIT_EDITOR=true git rebase --continue >/dev/null 2>&1; then git push -q origin HEAD:main && { echo "Guardado (con choque resuelto)."; exit 0; }
+              else git rebase --abort 2>/dev/null || true; fi
+            fi
             sleep $((10 + RANDOM % 20))
           done
           echo "No pude guardar los guiones."; exit 1
