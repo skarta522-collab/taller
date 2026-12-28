@@ -58,6 +58,8 @@ def ver(vid, tipo, lista):
     if tipo == "largo": cfg["media_resolution"] = "MEDIA_RESOLUTION_LOW"
     cuerpo = {"contents": [{"parts": [video, {"text": PREGUNTAS[tipo]}]}], "generationConfig": cfg}
     fallas = []
+    if tipo == "largo":  # los largos van por los modelos livianos: no le quitan cupo al que escribe los guiones
+        video["video_metadata"] = {"fps": 0.5}; lista = [m for m in lista if "lite" in m]
     for m in lista:
         for pausa in (0, 20):
             time.sleep(pausa)
@@ -83,6 +85,6 @@ def guardar(nombre, obj):
 L = modelos(); print("Modelos:", L)
 for i, x in enumerate(os.environ["OJO_LISTA"].split()):
     vid, tipo = x.rsplit(":", 1)
-    if i: time.sleep(15)
+    if i: time.sleep(8)
     r = ver(vid, tipo, L); guardar(f"{vid}_{tipo}.json", r)
     print("Video", i + 1, "->", "ficha lista con " + r["modelo"] if "ficha" in r else "sin ficha: " + str(r["fallas"]))
