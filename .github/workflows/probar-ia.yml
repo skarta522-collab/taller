@@ -11,13 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
         with: {persist-credentials: false}
-      - name: Ver
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          FABRICA_LLAVE: ${{ secrets.FABRICA_LLAVE }}
-          FABRICA_REPO: skarta522-collab/fabrica-reels
-          OJO_RAMA: 522/ojo-gemini
-          OJO_CARPETA: ojo
-          OJO_LISTA: "PBbAtnyXXHo:corto"
-          OJO_MODELOS: "gemini-3.1-flash-lite"
-        run: python3 fabrica/calidad/ojo_gemini.py
+      - name: Ver de donde sale la lista (sin claves)
+        run: |
+          pip install -q yt-dlp 2>/dev/null
+          for u in "channel_id=UC6VcWc1rAoWdBCM0JxrRQ3A" "playlist_id=UUSH6VcWc1rAoWdBCM0JxrRQ3A"; do
+            curl -s -m 20 -o /tmp/r.xml -w "rss %{http_code} " "https://www.youtube.com/feeds/videos.xml?$u"; grep -c "views=" /tmp/r.xml || true; done
+          curl -s -m 20 -o /dev/null -w "oembed %{http_code}\n" "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/shorts/PBbAtnyXXHo"
+          for q in "gta 6 trucos shorts" "gta 6 secrets shorts" "video game secrets shorts"; do echo "== $q"
+            timeout 60 yt-dlp --flat-playlist -q --no-warnings --print "%(id)s|%(duration)s|%(view_count)s|%(channel_id)s|%(channel)s" "ytsearch15:$q" 2>&1 | cut -c1-120; done
+          echo "== pestana shorts"; timeout 60 yt-dlp --flat-playlist -q --no-warnings -I 1:5 --print "%(id)s|%(duration)s|%(view_count)s|%(title).40s" "https://www.youtube.com/@Rockstargames/shorts" 2>&1 | cut -c1-120
