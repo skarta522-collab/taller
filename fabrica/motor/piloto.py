@@ -951,6 +951,21 @@ def prohibido_en(pagina, C):
 
 def _idioma_pag(pg): return pg if pg in IDIOMAS else "es"
 
+class _Tarde(Exception): pass
+
+def _con_tope(seg, fn, *a):
+    """28-dic: corta una tarea que se alarga (Gemini sin cupo buscando temas) para que la tanda guarde lo hecho."""
+    import signal
+    def _h(*_): raise _Tarde(f"pasaron {seg} s")
+    viejo = signal.signal(signal.SIGALRM, _h); signal.alarm(seg)
+    try: return fn(*a)
+    finally: signal.alarm(0); signal.signal(signal.SIGALRM, viejo)
+
+_SIN_CUPO = [False]  # 28-dic: si Gemini ya falló en esta corrida, no se vuelve a esperar por él
+
+def de_reserva_hay(pagina):
+    return any(_sirve_para(pagina, x) for x in glob.glob(os.path.join(RESERVA, "*.json")))
+
 def _sirve_para(pagina, x):
     """28-dic: un guion de la cola sirve para esta página si es del mismo idioma y no está prohibido en ella (sin GTA si ya no queda)."""
     try: C = json.load(open(x))
@@ -985,10 +1000,17 @@ def uno(pagina="nivelpro"):
             propios.sort(key=_peso)
         except Exception as e: print("Orden por variedad no aplicado:", str(e)[:80])  # noqa: BLE001
     if propios: f = propios[0]
+    elif (pagina in VENDEN or _SIN_CUPO[0]) and de_reserva_hay(pagina):  # 28-dic: primero los guiones ya escritos; Gemini sin cupo gastaba la hora entera buscando temas
+        f = de_reserva(pagina)
+    elif _SIN_CUPO[0]:
+        otros = [x for x in pendientes if _sirve_para(pagina, x)]
+        if not otros: print("Sin cupo de Gemini y sin guion para", pagina); return None
+        f = _tomar_para(pagina, otros[0])
     else:
-        try: f = guion_desde_tema(pagina)
+        try: f = _con_tope(int(os.environ.get("TOPE_TEMA_S", "900")), guion_desde_tema, pagina)
         except Exception as e:  # noqa: BLE001
             # 28-dic: antes tomaba el primer guion de la cola aunque fuera de otro idioma (una tanda de Facebook armaba reels en árabe)
+            _SIN_CUPO[0] = True
             otros = [x for x in pendientes if _sirve_para(pagina, x)]
             f = de_reserva(pagina) or (_tomar_para(pagina, otros[0]) if otros else None)
             if f: print("Gemini falló (", type(e).__name__, "): uso un guion ya escrito para", pagina)
@@ -1294,7 +1316,7 @@ def main():
             continue
         errores = 0
         if k is None:
-            if pag in IDIOMAS: continue  # sin guion traducido para ese canal: sigue con las demás páginas
+            if pag in IDIOMAS or pag in VENDEN: continue  # 28-dic: sin guion para esa página: sigue con las demás
             break
         if k: hechos.append(k)
     CONTEO["hechos"] = len(hechos)
