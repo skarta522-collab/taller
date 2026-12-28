@@ -1,82 +1,22 @@
 name: Probar IA de respaldo (sin publicar)
-# 19-dic-2026: prueba mínima de las llaves de respaldo (GLM de Z.ai y Groq). Solo dice si responden; nunca muestra la llave.
+# Rama 522/ojo-gemini (28-dic-2026): prueba de que Gemini vea videos públicos de YouTube. En main este flujo sigue igual.
+# No publica nada. La ficha queda en una rama aparte del repo privado; aquí solo sale un resumen.
 on:
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
   probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 40
     steps:
-      - name: Probar
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with: {persist-credentials: false}
+      - name: Ver
         env:
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}   # 19-dic: imágenes de respaldo (Workers AI gratis)
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}       # 21-dic: también se prueba la cadena de Gemini
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
-        run: |
-          python3 - <<'PY'
-          import json, os, urllib.request, urllib.error
-          def probar(nombre, url, modelos):
-              k = os.environ.get(nombre, "").strip()
-              if not k: print(nombre, ": NO está guardada en este repo"); return
-              for m in modelos:
-                  cuerpo = {"model": m, "messages": [{"role": "user", "content": 'Responde SOLO este JSON: {"ok": true}'}], "max_tokens": 400}
-                  try:
-                      _resp = urllib.request.urlopen(urllib.request.Request(url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + k, "User-Agent": "fabrica-reels"}), timeout=60)
-                      _raw = _resp.read().decode(errors="ignore")
-                      try: r = json.loads(_raw)
-                      except Exception: print(nombre, m, ": respuesta no JSON", _resp.status, _resp.headers.get("Content-Type"), _raw[:200].replace("\n", " ")); continue
-                      t = (r["choices"][0]["message"].get("content") or "")[:60].replace("\n", " ")
-                      print(nombre, m, ": FUNCIONA ->", t)
-                  except urllib.error.HTTPError as e:
-                      print(nombre, m, ": error", e.code, e.read().decode(errors="ignore")[:160].replace(k, "***"))
-                  except Exception as e:
-                      print(nombre, m, ": falló", type(e).__name__, str(e)[:100].replace(k, "***"))
-          def gem(nombre, modelos):
-              k = os.environ.get(nombre, "").strip()
-              if not k: print(nombre, ": NO está guardada"); return
-              for m in modelos:
-                  try:
-                      q = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", json.dumps({"contents": [{"parts": [{"text": 'Responde SOLO: {"ok": true}'}]}]}).encode(), {"Content-Type": "application/json", "x-goog-api-key": k})
-                      r = json.load(urllib.request.urlopen(q, timeout=60)); print(nombre, m, ": FUNCIONA ->", r["candidates"][0]["content"]["parts"][0]["text"][:40].replace("\n", " "))
-                  except urllib.error.HTTPError as e:
-                      d = e.read().decode(errors="ignore"); print(nombre, m, ": error", e.code, ("sin cupo hoy" if "PerDay" in d else "por minuto" if "PerMinute" in d else d[:120].replace(k, "***")).replace("\n", " "))
-                  except Exception as e: print(nombre, m, ": falló", type(e).__name__)
-          try:  # los mismos modelos que encuentra la fábrica (lista de Google), no nombres fijos
-              L = json.load(urllib.request.urlopen(urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()}), timeout=30))
-              ms = [x["name"][7:] for x in L.get("models", []) if "generateContent" in x.get("supportedGenerationMethods", [])]
-              elegir = lambda f: next((m for m in ms if f(m)), None)
-              lista = [elegir(lambda m: "flash" in m and "lite" not in m and "image" not in m and "tts" not in m and "live" not in m),
-                       elegir(lambda m: "flash-lite" in m), elegir(lambda m: "gemma" in m)]
-              print("Modelos de Gemini que ve la fábrica:", [m for m in lista if m])
-          except Exception as e: lista = []; print("No pude listar modelos de Gemini:", type(e).__name__)
-          gem("GEMINI_API_KEY", [m for m in lista if m])
-          gem("GEMINI_API_KEY_2", ["gemini-2.5-flash"])
-          probar("GLM_API_KEY", "https://api.z.ai/api/paas/v4/chat/completions", ["glm-4.7-flash", "glm-4.5-flash", "glm-5.3-flash", "glm-4.6v-flash"])
-          probar("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", ["openrouter/free", "z-ai/glm-5.3:free"])
-          probar("SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1/chat/completions", ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b"])
-          probar("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"])
-          import base64, uuid, os as _o
-          tok, cta = _o.environ.get("CLOUDFLARE_AI_TOKEN", "").strip(), _o.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-          if not tok or not cta: print("CLOUDFLARE : faltan CLOUDFLARE_AI_TOKEN o CLOUDFLARE_ACCOUNT_ID en este repo")
-          else:
-              for m in ("@cf/black-forest-labs/flux-2-dev", "@cf/black-forest-labs/flux-1-schnell"):
-                  try:
-                      if "flux-2" in m:
-                          b = uuid.uuid4().hex; c = "".join(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n" for k, v in {"prompt": "a red sports car on a beach at sunset, video game style", "width": "512", "height": "512", "steps": "10"}.items()) + f"--{b}--\r\n"
-                          q = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{cta}/ai/run/{m}", c.encode(), {"Authorization": "Bearer " + tok, "Content-Type": f"multipart/form-data; boundary={b}"})
-                      else:
-                          q = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{cta}/ai/run/{m}", json.dumps({"prompt": "a red sports car on a beach at sunset, video game style", "steps": 4}).encode(), {"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
-                      with urllib.request.urlopen(q, timeout=120) as r: d, t = r.read(), r.headers.get("Content-Type", "")
-                      if "json" in t: d = base64.b64decode((json.loads(d).get("result") or {}).get("image") or "")
-                      print("CLOUDFLARE", m, ": FUNCIONA, imagen de", len(d), "bytes" if len(d) > 5000 else "(muy pequeña)")
-                  except urllib.error.HTTPError as e:
-                      print("CLOUDFLARE", m, ": error", e.code, e.read().decode(errors="ignore")[:200].replace(tok, "***").replace(cta, "***"))
-                  except Exception as e:
-                      print("CLOUDFLARE", m, ": falló", str(e)[:100].replace(tok, "***"))
-          PY
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FABRICA_LLAVE: ${{ secrets.FABRICA_LLAVE }}
+          FABRICA_REPO: skarta522-collab/fabrica-reels
+          OJO_RAMA: 522/ojo-gemini
+          OJO_CARPETA: ojo
+          OJO_LISTA: "bf8XGgfX-oY:corto tPaPljfj4-I:corto PBbAtnyXXHo:corto tPaPljfj4-I:medir"
+        run: python3 fabrica/calidad/ojo_gemini.py
