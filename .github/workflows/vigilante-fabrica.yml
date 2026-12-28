@@ -62,5 +62,6 @@ jobs:
           lanzar gta6secrets en 4 2/3 4 ${A_EN:-0}
           lanzar gta6de de 4 2/3 4 ${A_DE:-0}
           # 24-dic: las páginas de Facebook que se quedaban sin cola (Game pass bogota, Ultimate, Nexseller, Mi Tiendita)
-          lanzar gamepassbogota,gpultimate,nexseller,mitienda es 4 2/3 0 $(( ${FB_MIN:-0} >= 3 ? 9 : 0 ))
+          # 28-dic: para llenar el mes en Facebook (Nivel Pro y Game pass bogota primero) sigue hasta tener 30 por página
+          lanzar nivelpro,gamepassbogota,gpultimate,nexseller,mitienda es 5 2/3 0 $(( ${FB_MIN:-0} >= 30 ? 9 : 0 ))
           for g in varios gta6; do gh api -X POST "repos/$R/actions/workflows/despensa-clips.yml/dispatches" -f ref=main -f "inputs[grupo]=$g" && echo "Despensa: $g"; done

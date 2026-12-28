@@ -927,10 +927,10 @@ def completar(f):
 def de_reserva(pagina):
     """Plan C (17-dic): Gemini falló y no hay guiones en la cola: pasa a la cola uno de la reserva (primero los de esta página)."""
     r = sorted(glob.glob(os.path.join(RESERVA, "*.json")))
-    r = [x for x in r if pagina_de_guion(x) == pagina] or r
+    r = [x for x in r if pagina_de_guion(x) == pagina and _sirve_para(pagina, x)] or [x for x in r if _sirve_para(pagina, x)]
     if not r: return None
     os.makedirs(COLA, exist_ok=True)
-    f = os.path.join(COLA, os.path.basename(r[0])); shutil.move(r[0], f)
+    f = os.path.join(COLA, os.path.basename(r[0])); shutil.move(r[0], f); _tomar_para(pagina, f)
     print("Uso un guion de la reserva:", os.path.basename(f)); return f
 
 def espera_fondo(f):
@@ -940,11 +940,35 @@ def espera_fondo(f):
     try: return time.time() - json.load(open(f)).get("fondo_espera", 0) < float(os.environ.get("FONDO_ESPERA_H", "6")) * 3600
     except Exception: return False  # noqa: BLE001
 
+# 28-dic: las páginas que venden no llevan juegos de Microsoft ni de Rockstar (reglas de uso de esas editoras).
+VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
+_MS_RS = re.compile(r"halo|gears|forza|fallout|starfield|minecraft|call of duty|grand theft|gta|leonida|vice city|red dead|sea of thieves|diablo|overwatch|"
+                    r"doom|elder scrolls|skyrim|oblivion|wolfenstein|indiana jones|avowed|warcraft|starcraft|max payne|bully|hellblade|age of empires|"
+                    r"flight simulator|state of decay|crash bandicoot|spyro|candy crush|tony hawk|rockstar|microsoft|xbox game studios|bethesda|blizzard|activision", re.I)
+
+def prohibido_en(pagina, C):
+    return pagina in VENDEN and bool(_MS_RS.search(" ".join(str(C.get(k, "")) for k in ("juego", "titulo", "clave", "video")).replace("_", " ")))
+
+def _idioma_pag(pg): return pg if pg in IDIOMAS else "es"
+
+def _sirve_para(pagina, x):
+    """28-dic: un guion de la cola sirve para esta página si es del mismo idioma y no está prohibido en ella (sin GTA si ya no queda)."""
+    try: C = json.load(open(x))
+    except Exception: return False  # noqa: BLE001
+    if _idioma_pag(C.get("pagina", "nivelpro")) != _idioma_pag(pagina) or prohibido_en(pagina, C): return False
+    if pagina in VENDEN and C.get("pagina") not in VENDEN and re.search(r"suscr|canal", C.get("texto", ""), re.I): return False  # su texto habla del canal de YouTube
+    return not (_SIN_GTA[0] and _es_gta(C))
+
+def _tomar_para(pagina, x):
+    C = json.load(open(x))
+    if C.get("pagina") != pagina: C["pagina_original"] = C.get("pagina"); C["pagina"] = pagina; json.dump(C, open(x, "w"), ensure_ascii=False, indent=1)
+    return x
+
 def uno(pagina="nivelpro"):
     pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x) and not os.path.basename(x).startswith(FORMATOS_PROHIBIDOS)]
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
-    propios = [x for x in pendientes if pagina_de_guion(x) == pagina]
+    propios = [x for x in pendientes if pagina_de_guion(x) == pagina and _sirve_para(pagina, x)]
     if _SIN_GTA[0]:  # 23-dic: sin GTA 6 libre, otros juegos (también Secretos de GTA 6)
         try: propios = [x for x in propios if not _es_gta(json.load(open(x)))]
         except Exception: pass  # noqa: BLE001
@@ -964,18 +988,21 @@ def uno(pagina="nivelpro"):
     else:
         try: f = guion_desde_tema(pagina)
         except Exception as e:  # noqa: BLE001
-            if pendientes:
-                print("Gemini falló (", type(e).__name__, "): uso un guion de la despensa."); f = pendientes[0]
-            else:
-                f = de_reserva(pagina)
-                if not f: raise
-        if not f and pendientes: f = pendientes[0]
+            # 28-dic: antes tomaba el primer guion de la cola aunque fuera de otro idioma (una tanda de Facebook armaba reels en árabe)
+            otros = [x for x in pendientes if _sirve_para(pagina, x)]
+            f = de_reserva(pagina) or (_tomar_para(pagina, otros[0]) if otros else None)
+            if f: print("Gemini falló (", type(e).__name__, "): uso un guion ya escrito para", pagina)
+            else: print("Gemini falló y no hay guion que sirva para", pagina, ": paso a la siguiente página."); return None
+        if f and prohibido_en(pagina, json.load(open(f))):  # tema nuevo de Microsoft o Rockstar: se guarda para Secretos Gamer
+            _tomar_para("secretosgamer", f); print("Juego de Microsoft o Rockstar: lo guardo para Secretos Gamer y busco otro para", pagina)
+            otros = [x for x in pendientes if _sirve_para(pagina, x)]
+            f = de_reserva(pagina) or (_tomar_para(pagina, otros[0]) if otros else None)
         if not f: f = de_reserva(pagina)
     if not f: return None
     if not completar(f):
-        otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and not espera_fondo(x) and completar(x)]
+        otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and not espera_fondo(x) and _sirve_para(pagina, x) and completar(x)]
         if not otros: return None
-        f = otros[0]
+        f = _tomar_para(pagina, otros[0])
     try: poner_meta(f); serie_y_comentario(f)
     except Exception as e: print("Meta o serie no puesta:", str(e)[:80])  # noqa: BLE001
     C = json.load(open(f))

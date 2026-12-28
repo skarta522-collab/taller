@@ -126,7 +126,17 @@ jobs:
           elif [ "${{ inputs.trabajo }}" = despensa ] && [ "${{ steps.reel.outcome }}" = success ] && [ "${{ steps.reel.outputs.guiones }}" != "0" ]; then echo "Despensa lista."; exit 0
           elif [ "${{ inputs.trabajo }}" = escenas ] && [ "${{ steps.reel.outcome }}" = success ]; then echo "Escenas listas."; exit 0
           else msg="Falla del taller: ${{ inputs.trabajo }}"; fi
-          git fetch -q --depth 1 origin videos && git checkout -qf -B videos FETCH_HEAD
+          # 28-dic: un git que quedó vivo del paso anterior dejaba ".git/shallow.lock" y el reel terminado se perdía.
+          pkill -f "hacer_reel.py|piloto.py|origin clips-xbox" 2>/dev/null || true
+          for i in $(seq 1 20); do ls .git/*.lock >/dev/null 2>&1 || break; sleep 3; done
+          rm -f .git/shallow.lock .git/index.lock
+          for i in 1 2 3; do git fetch -q --depth 1 origin videos && break; sleep 10; rm -f .git/shallow.lock; done
+          git checkout -qf -B videos FETCH_HEAD || { echo "No pude traer la rama videos."; exit 1; }
           cp /tmp/v/* . && git add $(cd /tmp/v && ls) && git commit -qm "$msg" --allow-empty
-          for i in 1 2 3; do git push -q origin videos && { echo "$msg"; exit 0; }; sleep 20; git pull -q --rebase origin videos; done
+          # 28-dic: dos tandas escriben el mismo registro (registro_taller_*.txt): en un choque se queda el de esta tanda
+          for i in 1 2 3 4 5; do
+            git push -q origin videos && { echo "$msg"; exit 0; }
+            sleep $((10 + RANDOM % 20))
+            git pull -q --rebase -X theirs origin videos || { git rebase --abort 2>/dev/null; git fetch -q --depth 1 origin videos && git checkout -qf -B videos FETCH_HEAD && cp /tmp/v/* . && git add $(cd /tmp/v && ls) && git commit -qm "$msg" --allow-empty; }
+          done
           echo "No pude guardar los videos."; exit 1
