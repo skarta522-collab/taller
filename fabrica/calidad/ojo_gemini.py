@@ -47,7 +47,8 @@ def modelos():
     malos = ("image", "tts", "live", "audio", "embed", "exp", "preview", "omni", "transcribe", "latest")
     f = [x for x in n if x.startswith("gemini-") and "flash" in x and not any(m in x for m in malos)]
     v = lambda x: ("lite" not in x, [int(d) for d in re.findall(r"\d+", x.split("flash")[0])])
-    return sorted(f, key=v, reverse=True)[:4]
+    f = sorted(f, key=v, reverse=True)
+    return [x for x in f if "lite" not in x][:4] + [x for x in f if "lite" in x][:2]
 
 def ver(vid, tipo, lista):
     video = {"file_data": {"file_uri": f"https://www.youtube.com/watch?v={vid}"}}
@@ -58,14 +59,14 @@ def ver(vid, tipo, lista):
     cuerpo = {"contents": [{"parts": [video, {"text": PREGUNTAS[tipo]}]}], "generationConfig": cfg}
     fallas = []
     for m in lista:
-        for pausa in (0, 35):
+        for pausa in (0, 20):
             time.sleep(pausa)
             try:
                 r = pedir(f"{API}/models/{m}:generateContent", cuerpo, {"Content-Type": "application/json", "x-goog-api-key": K})
                 p = "".join(x.get("text", "") for x in r["candidates"][0]["content"]["parts"] if not x.get("thought"))
                 return {"video": vid, "tipo": tipo, "modelo": m, "uso": r.get("usageMetadata"), "ficha": json.loads(p)}
             except urllib.error.HTTPError as e:
-                d = e.read().decode(errors="ignore"); fallas.append([m, e.code, TAPAR(d)[:300]])
+                d = e.read().decode(errors="ignore"); fallas.append([m, e.code, re.findall(r'"quota(?:Id|Value)": "([^"]+)"|"(retryDelay": "[^"]+)"', d)])
                 if e.code not in (429, 500, 503) or "PerDay" in d: break
             except Exception as e: fallas.append([m, type(e).__name__, TAPAR(e)[:200]])
     return {"video": vid, "tipo": tipo, "fallas": fallas}
@@ -84,4 +85,4 @@ for i, x in enumerate(os.environ["OJO_LISTA"].split()):
     vid, tipo = x.rsplit(":", 1)
     if i: time.sleep(15)
     r = ver(vid, tipo, L); guardar(f"{vid}_{tipo}.json", r)
-    print("Video", i + 1, "->", "ficha lista con " + r["modelo"] if "ficha" in r else "sin ficha: " + str([f[:2] for f in r["fallas"]]))
+    print("Video", i + 1, "->", "ficha lista con " + r["modelo"] if "ficha" in r else "sin ficha: " + str(r["fallas"]))

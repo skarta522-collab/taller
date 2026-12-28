@@ -18,5 +18,5 @@ jobs:
           FABRICA_REPO: skarta522-collab/fabrica-reels
           OJO_RAMA: 522/ojo-gemini
           OJO_CARPETA: ojo
-          OJO_LISTA: "bf8XGgfX-oY:corto tPaPljfj4-I:corto PBbAtnyXXHo:corto tPaPljfj4-I:medir"
+          OJO_LISTA: "tPaPljfj4-I:medir PBbAtnyXXHo:corto"
         run: python3 fabrica/calidad/ojo_gemini.py
