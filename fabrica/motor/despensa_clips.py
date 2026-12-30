@@ -22,7 +22,7 @@ TAG = "despensa"
 TRAB = os.path.join(RAIZ, "trabajo", "_despensa")
 GTA = "Grand Theft Auto VI"
 SEG = float(os.environ.get("DESPENSA_SEG", "6"))                    # segundos de cada pedacito
-TOPE_MB = {"gta6": 1500, "varios": 1500, "relleno": 800}           # espacio máximo de cada trabajador
+TOPE_MB = {"gta6": 1500, "varios": 3000, "relleno": 800}           # espacio máximo de cada trabajador
 META = {"gta6": 350, "varios": 450, "relleno": 80}                  # 24-dic: más stock (antes 160/220); la Release aguanta 1000 archivos
 if os.environ.get("DESPENSA_META"): META = {k: int(os.environ["DESPENSA_META"]) for k in META}  # 23-dic: a pedido, más stock
 PROPIOS_MAX = int(os.environ.get("DESPENSA_PROPIOS", "2"))            # clips propios por vuelta (a pedido, todos los nuevos)
@@ -34,20 +34,20 @@ def archive():
     10 min por vez (#ss=), sin sonido y sin bordes (logos, nombres de jugadores, minimapa)."""
     try: D = json.load(open(os.path.join(RAIZ, "temas", "fuentes_archive.json")))["fuentes"]
     except Exception: return []  # noqa: BLE001
-    out, dia = [], int(time.time() // 86400)
+    out = []
     for x in D:
         c = re.findall(r'"([^"]+)"', x.get("credito", ""))
         cred = (c[0] + " (editado)") if c else "Gameplay de uso libre: " + x["id"] + " (archive.org)"
         if "CC BY" in x.get("licencia", ""): cred += " · " + x.get("licencia")
         no_venta = any(e in x.get("editora", "").lower() for e in VENTA_NO)
         for a in x.get("archivos", []):
-            tramos = list(range(0, max(int(a.get("segundos", 600)) - 60, 1), 600))
-            ss = tramos[dia % len(tramos)]
-            out.append((a["url"] + f"#ss={ss}", a["juego"], x["id"] + " " + a["url"].rsplit("/", 1)[-1][:60], cred, False, no_venta))
+            # 28-dic: TODOS los tramos de cada archivo largo (antes uno por día: de 28 horas solo se aprovechaba una parte)
+            for ss in range(int(a.get("desde", 0)), max(int(a.get("segundos", 600)) - 60, 1), 600):
+                out.append((a["url"] + f"#ss={ss}", a["juego"], x["id"] + " " + a["url"].rsplit("/", 1)[-1][:60], cred, False, no_venta))
     return out
 POR_FUENTE = int(os.environ.get("DESPENSA_POR_FUENTE", "10"))
 MAX_FUENTES = int(os.environ.get("DESPENSA_FUENTES", "12"))
-VIEJO_DIAS = 3                                                      # lo usado se borra a los 3 días
+VIEJO_DIAS = 10                                                     # lo usado se borra a los 3 días
 
 
 def token():
@@ -79,6 +79,34 @@ def bajar_asset(a, destino):
         o.write(r.read())
 
 
+def release_libre():
+    """28-dic: una Release aguanta 1000 archivos y la despensa ya tiene más de 900: lo nuevo va a la primera con campo."""
+    for i in range(1, 6):
+        tag = TAG if i == 1 else f"{TAG}-{i}"
+        try: R = api("/releases/tags/" + tag)
+        except urllib.error.HTTPError as e:
+            if e.code != 404: raise
+            return api("/releases", "POST", {"tag_name": tag, "name": f"Despensa de clips {i} (privada)", "draft": False, "prerelease": True,
+                                             "body": "Material cortado y etiquetado para la fábrica. Privado: no resubir."})
+        if len(R.get("assets", [])) < 900: return R
+    return R
+
+
+_ACT = {}
+
+
+def archivos():
+    """Todos los pedacitos guardados, de todas las Releases de la despensa: {nombre: archivo}."""
+    if not _ACT:
+        for i in range(1, 6):
+            try: R = api("/releases/tags/" + (TAG if i == 1 else f"{TAG}-{i}"))
+            except urllib.error.HTTPError as e:
+                if e.code == 404: break
+                raise
+            _ACT.update({a["name"]: a for a in R.get("assets", [])})
+    return _ACT
+
+
 def subir_asset(R, nombre, archivo, tipo="video/mp4"):
     for a in R.get("assets", []):
         if a["name"] == nombre: api(a["url"], "DELETE")
@@ -86,7 +114,7 @@ def subir_asset(R, nombre, archivo, tipo="video/mp4"):
     return api(up, "POST", sube=open(archivo, "rb").read(), tipo=tipo)
 
 
-def leer_indice(grupo, R=None):
+def leer_indice(grupo, R=None, estricto=False):
     """Índice de un trabajador (lista de pedacitos). Lo usan también fondos.py y el planificador."""
     R = R or release()
     a = next((x for x in R.get("assets", []) if x["name"] == f"indice_{grupo}.json"), None)
@@ -94,7 +122,9 @@ def leer_indice(grupo, R=None):
     f = os.path.join(TRAB if os.path.isdir(TRAB) else "/tmp", f"_ind_{grupo}.json")
     bajar_asset(a, f)
     try: return json.load(open(f))
-    except Exception: return []  # noqa: BLE001
+    except Exception:  # noqa: BLE001
+        if estricto: raise
+        return []
 
 
 # ---------------------------------------------------------------- etiquetas (lo que se ve en cada pedacito)
@@ -157,20 +187,21 @@ def dur(f):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
 
 
-def cortar(fuente, f, ya, n=POR_FUENTE, propio=False):
+def cortar(fuente, f, ya, n=POR_FUENTE, propio=False, gastados=()):
     """Corta hasta n pedacitos de SEG segundos repartidos en los tramos buenos (sin logos, negro ni partes quietas)."""
     import fondos
     d = dur(f); tramos = fondos.partes(f, d, propio)
     cand = []
     for a, b in tramos:
         x = a
-        while x + SEG <= b: cand.append(round(x, 1)); x += SEG * 1.5
+        while x + SEG <= b: cand.append(round(x, 1)); x += SEG * (1.0 if "archive.org/" in fuente else 1.5)  # 28-dic: pedacitos seguidos, sin pisarse
     random.Random(fuente).shuffle(cand)
     out = []
-    for s in sorted(cand)[: max(n * 3, n)]:
+    for s in cand[: n * 3]:  # 28-dic: al azar por todo el tramo (al ordenarlos salía siempre el comienzo)
         if len(out) >= n: break
         if any(abs(s - y) < SEG for y in ya.get(fuente, [])): continue
         nombre = hashlib.md5(f"{fuente}|{s}".encode()).hexdigest()[:12]
+        if nombre in gastados: continue  # ya salió en un reel y se borró: no se vuelve a guardar
         dst = os.path.join(TRAB, nombre + ".mp4")
         if propio:  # sus clips: no se vuelven a subir, solo se etiquetan
             subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(s), "-i", f, "-t", str(SEG), "-vf", "scale=-2:360", "-c:a", "aac", dst], check=False)
@@ -188,13 +219,21 @@ def cortar(fuente, f, ya, n=POR_FUENTE, propio=False):
 # ---------------------------------------------------------------- de dónde sale cada trabajador
 def juegos_pedidos():
     """Juegos de los guiones que esperan en la cola (lo que la fábrica va a necesitar los próximos días)."""
+    return list(pedidos())
+
+
+def pedidos():
+    """28-dic: {juego: pedacitos que faltan para armar todos sus guiones}, contando por idioma (cada canal usa el clip una vez)."""
+    import parecidos, stock
     J = {}
     for x in os.listdir(os.path.join(RAIZ, "reels", "cola")) if os.path.isdir(os.path.join(RAIZ, "reels", "cola")) else []:
         try: C = json.load(open(os.path.join(RAIZ, "reels", "cola", x)))
         except Exception: continue  # noqa: BLE001
         j = C.get("juego") or (GTA if "gta6" in x else "")
-        if j: J[j] = J.get(j, 0) + 1
-    return [j for j, _ in sorted(J.items(), key=lambda t: -t[1])]
+        if not j or C.get("animado"): continue
+        yt = parecidos.es_youtube(C); k = (parecidos.idioma_de(C.get("clave", ""), C) if yt else "fb", yt)
+        J.setdefault(j, {}); J[j][k] = J[j].get(k, 0) + stock.necesita(C)
+    return {j: max(d.values()) for j, d in sorted(J.items(), key=lambda t: -max(t[1].values()))}
 
 
 def clips_xbox():
@@ -223,7 +262,7 @@ def fuentes_de(grupo):
                      "Forza Motorsport", "Microsoft Flight Simulator 2024", "South of Midnight", "Avowed", "Clair Obscur: Expedition 33"]
         dia = int(time.time() // 86400)
         rot = [populares[(dia * 5 + i) % len(populares)] for i in range(5)]
-        juegos = [GTA] if grupo == "gta6" else list(dict.fromkeys([j for j in juegos_pedidos() if not es_gta(j)][:4] + rot))
+        juegos = [GTA] if grupo == "gta6" else list(dict.fromkeys([j for j in juegos_pedidos() if not es_gta(j)] + rot))
         for j in juegos:
             for cr in fuentes.creadores_de(j):
                 try:
@@ -318,7 +357,7 @@ def trabajar(grupo):
     R = release(); I = leer_indice(grupo, R)
     U = usados_recientes(); ahora = time.time()
     # 1) limpiar: lo usado hace más de 3 días y, si se pasa del tope, lo más viejo
-    assets = {a["name"]: a for a in R.get("assets", [])}
+    assets = archivos()
     quitar = [x for x in I if x["id"] in U and ahora - U[x["id"]] > VIEJO_DIAS * 86400]
     peso = sum(assets.get(x["id"] + ".mp4", {}).get("size", 0) for x in I) / 1e6
     resto = sorted([x for x in I if x not in quitar], key=lambda x: x.get("creado", 0))
@@ -331,8 +370,16 @@ def trabajar(grupo):
             except Exception: pass  # noqa: BLE001
     I = [x for x in I if x not in quitar]
     libres = [x for x in I if x["id"] not in U]
+    # 28-dic: "llena" con clips de juegos que nadie pide dejaba a la fábrica sin material. Se mira juego por juego.
+    import fuentes as _fu
+    es_gta = lambda j: _fu.mismo_juego(j, GTA)
+    try: quiero = {j: min(n, 90) for j, n in pedidos().items() if es_gta(j) == (grupo == "gta6")} if grupo != "relleno" else {}
+    except Exception as e: quiero = {}; print("Pedidos no disponibles:", str(e)[:80])  # noqa: BLE001
+    hay = lambda j, extra=(): sum(1 for x in libres + list(extra) if _fu.mismo_juego(x.get("juego"), j))
+    faltan = {j: n for j, n in quiero.items() if hay(j) < n}
+    print("DESPENSA", grupo, "juegos de la cola sin clips suficientes:", len(faltan), "de", len(quiero))
     print(f"DESPENSA {grupo}: {len(I)} pedacitos ({len(libres)} sin usar); borré {len(quitar)}; ~{round(peso)} MB")
-    if len(libres) >= META[grupo] and not (os.path.isdir(SOL) and os.listdir(SOL)):
+    if len(libres) >= META[grupo] and not faltan and not (os.path.isdir(SOL) and os.listdir(SOL)):
         print("DESPENSA", grupo, "llena: no bajo más hoy."); guardar_indice(R, grupo, I); return
     # 2) bajar, cortar y etiquetar de las fuentes que menos se han usado
     ya = {}
@@ -343,7 +390,8 @@ def trabajar(grupo):
     F = [t if len(t) == 6 else t + (False,) for t in F]
     tipo = lambda t: 1 if t[4] else (2 if "tráiler" in t[2].lower() or t[3].startswith("Tráiler") else 0)
     F = [t for t in F if len(ya.get(t[0], [])) < POR_FUENTE * (6 if "archive.org/" in t[0] else 1)]
-    F.sort(key=lambda t: (len(ya.get(t[0], [])) > 0, tipo(t), random.random()))
+    pide = lambda t: any(_fu.mismo_juego(t[1], j) for j in faltan)
+    F.sort(key=lambda t: (not pide(t), len(ya.get(t[0], [])) > 0, tipo(t), random.random()))  # 28-dic: primero lo que pide la cola
     vistos_p = 0; G = []
     for t in F:
         if t[4]:
@@ -355,20 +403,23 @@ def trabajar(grupo):
     nuevos, hechas = [], 0
     por_juego = {}
     for u, juego, titulo, cred, propio, no_venta in [t if len(t) == 6 else t + (False,) for t in F]:
-        if grupo == "varios" and por_juego.get(juego, 0) >= 2: continue  # 22-dic: variedad de juegos
-        if hechas >= MAX_FUENTES or time.time() - t0 > 40 * 60 or len(libres) + len(nuevos) >= META[grupo]: break
+        urge = next((j for j in faltan if _fu.mismo_juego(juego, j) and hay(j, nuevos) < faltan[j]), None)
+        if grupo == "varios" and por_juego.get(juego, 0) >= (8 if urge else 2): continue  # 22-dic: variedad de juegos
+        if time.time() - t0 > 40 * 60: break
+        if not urge and (hechas >= MAX_FUENTES or len(libres) + len(nuevos) >= META[grupo]): continue
         if len(ya.get(u, [])) >= POR_FUENTE * (6 if "archive.org/" in u else 2): continue
         f = os.path.join(TRAB, "src_" + hashlib.md5(u.encode()).hexdigest()[:10] + ".mp4")
         try: bajar(u, f)
         except BaseException as e: print("No bajó una fuente:", str(e)[:80]); continue  # noqa: BLE001
-        try: P = cortar(u, f, ya, n=POR_FUENTE * 3 if "archive.org/" in u else POR_FUENTE, propio=propio)  # 24-dic: gameplay largo con permiso: más pedacitos
+        try: P = cortar(u, f, ya, n=POR_FUENTE * 3 if "archive.org/" in u else POR_FUENTE * (2 if urge else 1), propio=propio, gastados=U)  # 24-dic: gameplay largo con permiso: más pedacitos
         except Exception as e: print("No pude cortar:", str(e)[:80]); continue  # noqa: BLE001
         P = [p for p in P if propio or os.path.getsize(p["archivo"]) < 15e6]
+        if not propio: destino = release_libre()
         for i in range(0, len(P), 8): etiquetar(P[i:i + 8], juego, titulo)
         for p in P:
             if not p.get("sirve", True): continue
             if not propio:
-                try: subir_asset(R, p["id"] + ".mp4", p["archivo"])
+                try: subir_asset(destino, p["id"] + ".mp4", p["archivo"])
                 except Exception as e: print("No subí un pedacito:", str(e)[:80]); continue  # noqa: BLE001
             nuevos.append({"id": p["id"], "grupo": grupo, "juego": juego, "fuente": u, "a": p["a"], "b": p["b"], "propio": propio,
                            "credito": cred, "titulo": titulo[:100], "etiquetas": p.get("etiquetas", {}), "palabras": p.get("palabras", []),
@@ -388,16 +439,50 @@ def guardar_indice(R, grupo, I):
 
 
 # ---------------------------------------------------------------- lo que usa fondos.py
-def para_reel(juego, texto, n=10, excluir=(), venta=False):
+def usados_en(idioma="es", youtube=True):
+    """28-dic: lo ya usado, con la misma cuenta del control (fondos.elegir): en YouTube un clip sale UNA vez por idioma
+    (22-dic, el dueño: "Sí, uno por idioma"); en Facebook cuenta todo. Antes un clip usado en árabe quedaba gastado para todos."""
+    if not youtube: return usados_recientes()
+    import parecidos
+    k = ("yt", idioma)
+    if k not in _US:
+        U = set(); d = os.path.join(RAIZ, "temas", "fondos_usados")
+        for n in os.listdir(d) if os.path.isdir(d) else []:
+            try: L = json.load(open(os.path.join(d, n)))
+            except Exception: continue  # noqa: BLE001
+            for r in L:
+                lg = r.get("juego", "").split("|")[1] if "|" in r.get("juego", "") else parecidos.idioma_de(r.get("clave", ""))
+                if lg == idioma and str(r.get("id", "")).startswith("despensa:"): U.add(r["id"][9:])
+        _US[k] = U
+    return _US[k]
+
+
+_US = {}
+
+
+def candidatos(I, juego, idioma="es", youtube=True, pagina=""):
+    """Pedacitos del MISMO juego que ese canal puede usar: sin usar en su idioma y permitidos en su página."""
+    import fuentes
+    U = usados_en(idioma, youtube)
+    vende = pagina in fuentes.datos().get("paginas_que_venden", [])
+    out = []
+    for x in I:
+        if x["id"] in U or not fuentes.mismo_juego(x.get("juego"), juego): continue
+        if vende and (x.get("no_venta") or (not str(x.get("credito", "")).startswith("Tráiler") and not fuentes.puede_en_pagina(x.get("juego"), pagina))): continue
+        out.append(x)
+    return out
+
+
+def para_reel(juego, texto, n=10, excluir=(), venta=False, idioma="es", youtube=False, pagina=""):
     """Pedacitos de la despensa para un reel: del mismo juego, sin usar, los que más coinciden con lo que dice el narrador."""
-    g = "gta6" if "vi" in (juego or "").lower().split()[-1:] or "gta 6" in (juego or "").lower() else "varios"
+    import fuentes
+    g = "gta6" if fuentes.mismo_juego(juego, GTA) else "varios"
     try: I = leer_indice(g)
     except Exception as e: print("Despensa no disponible:", str(e)[:80]); return []  # noqa: BLE001
+    _US.clear()  # otra tanda pudo usar clips hace un momento
     norm = lambda t: set(re.sub(r"[^a-záéíóúñ0-9]+", " ", (t or "").lower()).split())
-    nj = norm(juego) - {"the", "of", "de"}
     W = norm(texto)
-    U = usados_recientes()
-    cand = [x for x in I if x["id"] not in U and x["id"] not in excluir and not (venta and x.get("no_venta")) and (g == "gta6" or (nj and nj & norm(x.get("juego"))))]
+    cand = [x for x in candidatos(I, juego, idioma, youtube, pagina or ("nivelpro" if venta else "")) if x["id"] not in excluir]
     parte = os.environ.get("DESPENSA_PARTE", "")  # 22-dic: tandas en paralelo: cada una usa su parte de la despensa (no chocan)
     if re.match(r"^\d+/\d+$", parte) and len(cand) > 6 * n:  # 24-dic: solo se reparte si sobra material
         import zlib; pi, pn = map(int, parte.split("/")); cand = [x for x in cand if zlib.crc32(x["id"].encode()) % pn == pi]  # 24-dic: antes pisaba n y devolvía solo 3 pedacitos
@@ -413,9 +498,7 @@ def bajar_pedacito(x, destino):
         tmp = destino + ".src.mp4"; hacer_reel.bajar_video(x["fuente"], tmp)
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(x["a"]), "-i", tmp, "-t", str(x["b"] - x["a"]), "-c", "copy", destino], check=True)
         return
-    R = release()
-    a = next(a for a in R.get("assets", []) if a["name"] == x["id"] + ".mp4")
-    bajar_asset(a, destino)
+    bajar_asset(archivos()[x["id"] + ".mp4"], destino)
 
 
 # ---------------------------------------------------------------- buscador a pedido (21-dic, idea del dueño)

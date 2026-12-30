@@ -357,7 +357,8 @@ def lo_que_funciona():
         subprocess.run(["git", "-C", RAIZ, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, timeout=60)
         md = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.md"], capture_output=True, text=True).stdout
         js = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.json"], capture_output=True, text=True).stdout
-        return md.strip(), (json.loads(js) if js.strip() else {})
+        yt = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/youtube.md"], capture_output=True, text=True).stdout  # 28-dic: hoja semanal de YouTube
+        return (md.strip() + ("\n\n" + yt.strip() if yt.strip() else "")).strip(), (json.loads(js) if js.strip() else {})
     except Exception as e:  # noqa: BLE001
         print("Sin datos del medidor:", str(e)[:120]); return "", {}
 
@@ -678,19 +679,64 @@ def imagenes_foros(gs, juego, buscar, palabras, maximo=4):
         if u not in vistas: vistas.append(u)
     return vistas[:maximo]
 
-def nuevo_truco(temas, hechos):
+# 28-dic 1:23 am (el dueño: "Sí, cambia la mezcla"): 3 trucos por cada historia en los guiones NUEVOS de YouTube, porque en los
+# canales nuevos un truco normal hace 346 vistas y una historia 38. Facebook y TikTok no cambian. Se cuenta con la marca "mezcla"
+# de cada guion (sin archivo aparte, para que dos tandas a la vez no choquen). Para volver atrás: TRUCOS_POR_HISTORIA=0.
+TRUCOS_POR_HISTORIA = int(os.environ.get("TRUCOS_POR_HISTORIA", "3"))
+YT_ESCRIBE = ("secretosgamer", "gta6es")  # los que escriben guion propio; árabe, inglés y alemán salen de traducir_hechos
+def mezcla_de(pagina):
+    """(trucos, historias) escritos para esa página desde el cambio; las noticias cuentan como historia."""
+    n, vistos = [0, 0], set()
+    for d in (COLA, HECHOS, RESERVA):
+        for x in glob.glob(os.path.join(d, "*.json")):
+            try: C = json.load(open(x))
+            except Exception: continue  # noqa: BLE001
+            if not isinstance(C, dict) or not C.get("mezcla") or C.get("pagina") != pagina or C.get("clave") in vistos: continue
+            vistos.add(C.get("clave")); n[0 if C.get("tipo") == "truco" else 1] += 1
+    return n
+
+def toca_truco(pagina):
+    t, h = mezcla_de(pagina)
+    return t < TRUCOS_POR_HISTORIA * (h + 1)
+
+def juegos_con_clips(idioma="es", pagina=""):
+    """28-dic: juegos con clips libres para un reel completo. None si la despensa no respondió (no se frena nada)."""
+    try:
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import stock, parecidos
+        if not stock.se_sabe(): return None
+        J = stock.juegos(idioma, parecidos.es_youtube({"pagina": pagina, "idioma": idioma if idioma != "es" else None}), pagina)
+        return [j for j in J if not prohibido_en(pagina, {"juego": j})]
+    except Exception as e: print("Stock no disponible:", str(e)[:80]); return None  # noqa: BLE001
+
+def con_clips(x):
+    """28-dic: ¿este guion (archivo o guion) tiene hoy clips de su juego? Los que no, esperan en la cola sin borrarse."""
+    try:
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import stock
+        return stock.tiene(x) if isinstance(x, dict) else stock.tiene_archivo(x)
+    except Exception as e: print("Stock no disponible:", str(e)[:80]); return True  # noqa: BLE001
+
+def nuevo_truco(temas, hechos, juego=None, pagina="", idioma="es"):
     """Agrega a la cola UN tema de truco confirmado (juegos grandes primero, rotando). Devuelve el tema o None."""
     import urllib.parse, random
     sys.path.insert(0, os.path.join(RAIZ, "motor")); from temas_auto import video_de as steam, bajar, XBOX_IDS
+    import fuentes
     grandes = [l.strip() for l in open(os.path.join(RAIZ, "temas", "juegos_grandes.txt")) if l.strip() and not l.startswith("#")]
     todos = [t for t in temas if t.get("tipo") == "truco"]
     cuenta = {g: sum(1 for t in todos if t.get("juego") == g) for g in grandes}
     # Pedido del dueño 17-dic: "necesitamos más de GTA 6, el 5 casi no lo juegan ya".
     peso = {"Grand Theft Auto VI": 3, "Grand Theft Auto V": 0.25}
     orden = sorted(grandes, key=lambda x: (cuenta[x] + 1) / peso.get(x, 1))[:3]  # menos trucos (con peso) va primero
+    con = juegos_con_clips(idioma, pagina)  # 28-dic (el dueño: "pide hacer el guion de lo que tengamos"): solo juegos con clips para el reel completo
+    if con is not None:
+        conocidos = [g for g in grandes if any(fuentes.mismo_juego(g, x) for x in con)]
+        orden = sorted(conocidos, key=lambda x: (cuenta[x] + 1) / peso.get(x, 1))[:3]
+        if not orden: print("Ningún juego conocido tiene clips para un truco nuevo en", pagina); return None
+        print("Juegos con clips para un truco nuevo:", orden)
+    elif juego: orden = [juego]  # 28-dic: Secretos de GTA 6 pide truco de GTA 6
     if os.environ.get("FORZAR_JUEGO"): orden = [os.environ["FORZAR_JUEGO"]]  # reels de prueba
     for g in orden:
         video, _ = steam(g)
+        if not video and con is not None: video = "despensa:" + g  # sin tráiler en tiendas: los clips salen de la despensa
         if not video: print("Sin video en Steam para truco:", g); continue
         try: appid = None if g in XBOX_IDS else (bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(g)).get("items") or [{}])[0].get("id")
         except Exception: appid = None  # noqa: BLE001
@@ -761,13 +807,21 @@ def guion_desde_tema(pagina="nivelpro"):
             temas = json.load(open(TEMAS)); temas.sort(key=lambda t: 0 if any(j in t.get("juego", "").lower() for j in ganan) else 1)
         except Exception as e:  # noqa: BLE001
             print("No pude buscar temas nuevos:", str(e)[:120])
-    quiere_truco = pagina in TRUCOS_PAGINAS
+    con = juegos_con_clips("es", pagina)
+    if con is not None:
+        import fuentes
+        _tiene = lambda t: any(fuentes.mismo_juego(t.get("juego"), x) for x in con)
+        antes = len(temas); temas_sin = [t for t in temas if not _tiene(t)]; temas_con = [t for t in temas if _tiene(t)]
+        print("Temas con clips:", len(temas_con), "de", antes)
+    quiere_truco = toca_truco(pagina) if TRUCOS_POR_HISTORIA and pagina in YT_ESCRIBE else pagina in TRUCOS_PAGINAS
+    solo_gta = pagina == "gta6es" and not _SIN_GTA[0]
+    del_juego = lambda t: ("grand theft auto vi" in str(t.get("juego", "")).lower()) if solo_gta else True
     # 17-dic: un truco solo sirve si muestra el truco (imágenes de la wiki, mapa, momentos o gameplay propio), no solo el tráiler
     # Un truco nuevo ya no necesita fotos antes del guion: cada cosa que nombra la voz
     # se busca o se crea despues (escenas). Solo se salta si ya fallo eso (sin_fotos).
     muestra = lambda t: t.get("tipo") != "truco" or not t.get("sin_fotos")
-    if quiere_truco and (os.environ.get("FORZAR_JUEGO") or not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and t["clave"] not in hechos for t in temas)):
-        try: nuevo_truco(temas, hechos)
+    if quiere_truco and (os.environ.get("FORZAR_JUEGO") or not any(t.get("tipo") == "truco" and t.get("video") and muestra(t) and del_juego(t) and (con is None or _tiene(t)) and t["clave"] not in hechos for t in temas)):
+        try: nuevo_truco(temas, hechos, "Grand Theft Auto VI" if solo_gta else None, pagina)
         except Exception as e: print("No pude buscar un truco nuevo:", type(e).__name__, str(e)[:150])  # noqa: BLE001
     temas.sort(key=lambda t: 0 if (t.get("tipo") == "truco") == quiere_truco else 1)  # trucos a Nivel Pro y Kratox
     exp = os.environ.get("FORZAR_EXPERIMENTO") or None  # para reels de prueba
@@ -777,6 +831,7 @@ def guion_desde_tema(pagina="nivelpro"):
     _hechos_hoy[0] += 1
     for t in temas:
         if t["clave"] in hechos or not t.get("video"): continue
+        if con is not None and not _tiene(t): continue  # 28-dic: no entra a la cola un guion sin clips
         # 23-dic (el dueño: "no importa el nombre del canal. Subimos lo que nos funcione"): Secretos de GTA 6 va con GTA 6
         # primero y, cuando no queda GTA 6 libre, con otros juegos grandes, igual que los demás canales
         if pagina == "gta6es" and not _SIN_GTA[0] and "grand theft auto vi" not in str(t.get("juego", "")).lower(): continue
@@ -831,7 +886,7 @@ def guion_desde_tema(pagina="nivelpro"):
              "video": (t.get("tipo") == "historia" and not t["video"].startswith("rama:") and clip_xbox(t.get("juego"))) or t["video"], "credito": t.get("credito", ""), "voz": elegir_voz(t["clave"], t.get("tipo")), "musica": t.get("musica", "aventura"),
              "texto": g["texto"], "palabra_revelacion": "Mira", "tarjetas": g["tarjetas"],
              "publicacion": g.get("publicacion", ""), "hecho_por": "gemini", "metodo": "pregunta-giros-respuesta", "giros": g.get("giros", []),
-             "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco"), "juego": t.get("juego", "")}
+             "pagina": pagina, "cierre": P["cierre"], "logo": P["logo"], "tipo": t.get("tipo", "truco"), "juego": t.get("juego", ""), "mezcla": "28-dic"}
         if t.get("tipo") == "truco" and t.get("credito") and t["credito"].split()[0] not in C["publicacion"]:
             C["publicacion"] += "\nTruco: " + t["credito"]  # crédito al jugador siempre
         if t.get("mapa"): C["mapa"] = t["mapa"]
@@ -916,6 +971,7 @@ def completar(f):
         sys.path.insert(0, os.path.join(RAIZ, "motor"))
         import temas_auto
         C["video"] = temas_auto.video_de(C["juego"])[0]; cambio = True
+        if not C["video"] and con_clips(C): C["video"] = "despensa:" + C["juego"]  # 28-dic
         if not C["video"]: print("Sin video para", C["juego"], ": este guion espera."); return False
     if C.get("voz") in (None, "", "dalia", "salome", "gonzalo") and not C.get("voz_elegida"):  # 17-dic: Alonso/Paloma
         C["voz"] = elegir_voz(C.get("clave") or os.path.basename(f), C.get("tipo")); C["voz_elegida"] = True; cambio = True
@@ -927,6 +983,7 @@ def completar(f):
 def de_reserva(pagina):
     """Plan C (17-dic): Gemini falló y no hay guiones en la cola: pasa a la cola uno de la reserva (primero los de esta página)."""
     r = sorted(glob.glob(os.path.join(RESERVA, "*.json")))
+    r = [x for x in r if con_clips(x)]  # 28-dic
     r = [x for x in r if pagina_de_guion(x) == pagina and _sirve_para(pagina, x)] or [x for x in r if _sirve_para(pagina, x)]
     if not r: return None
     os.makedirs(COLA, exist_ok=True)
@@ -964,7 +1021,7 @@ def _con_tope(seg, fn, *a):
 _SIN_CUPO = [False]  # 28-dic: si Gemini ya falló en esta corrida, no se vuelve a esperar por él
 
 def de_reserva_hay(pagina):
-    return any(_sirve_para(pagina, x) for x in glob.glob(os.path.join(RESERVA, "*.json")))
+    return any(_sirve_para(pagina, x) and con_clips(x) for x in glob.glob(os.path.join(RESERVA, "*.json")))
 
 def _sirve_para(pagina, x):
     """28-dic: un guion de la cola sirve para esta página si es del mismo idioma y no está prohibido en ella (sin GTA si ya no queda)."""
@@ -980,7 +1037,9 @@ def _tomar_para(pagina, x):
     return x
 
 def uno(pagina="nivelpro"):
-    pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x) and not os.path.basename(x).startswith(FORMATOS_PROHIBIDOS)]
+    try: import despensa_clips; despensa_clips._US.clear()  # 28-dic: el reel anterior ya gastó clips: se cuentan otra vez
+    except Exception: pass  # noqa: BLE001
+    pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x) and not os.path.basename(x).startswith(FORMATOS_PROHIBIDOS) and con_clips(x)]
     # 17-dic: primero un guion ya escrito para ESTA página (la despensa); si no hay, Gemini escribe uno.
     # Plan B: si Gemini falla (sin cupo, caído), se usa cualquier guion ya escrito de la despensa.
     propios = [x for x in pendientes if pagina_de_guion(x) == pagina and _sirve_para(pagina, x)]
@@ -1022,7 +1081,7 @@ def uno(pagina="nivelpro"):
         if not f: f = de_reserva(pagina)
     if not f: return None
     if not completar(f):
-        otros = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if x != f and not espera_fondo(x) and _sirve_para(pagina, x) and completar(x)]
+        otros = [x for x in pendientes if x != f and os.path.exists(x) and _sirve_para(pagina, x) and completar(x)]
         if not otros: return None
         f = _tomar_para(pagina, otros[0])
     try: poner_meta(f); serie_y_comentario(f)
@@ -1044,7 +1103,7 @@ def uno(pagina="nivelpro"):
             CONTEO["terminados_rechazados"] += 1; env_r["FONDOS_OTRAS"] = str(intento + 1)
             print("Terminado y rechazado (", "parecido" if r.returncode == 10 else "arranque oscuro", "): lo rearmo con otras tomas"); continue
         if r.returncode == 7 and intento < 2 and not env_r.get("FONDOS_INTENTOS"):  # 24-dic: antes de rendirse, busca con más paciencia y otras tomas
-            env_r["FONDOS_INTENTOS"] = "80"; env_r["FONDOS_OTRAS"] = "b"; print("Fondo repetido: busco otra vez con más tomas de la despensa"); continue
+            env_r["FONDOS_INTENTOS"] = "150"; env_r["FONDOS_OTRAS"] = "b"; print("Fondo repetido: busco otra vez con más tomas de la despensa"); continue
         if r.returncode == 7 and not C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") == "si":
             # 21-dic ("nada repetitivo"): si no queda video libre, el mismo truco sale con imágenes propias animadas
             # (ilustraciones nuevas de cada momento + movimiento), que nunca repiten fondo.
@@ -1093,7 +1152,7 @@ def despensa(n):
     deja en reels/cola/. Las corridas que arman reels usan primero esos guiones, así un día con Gemini caído
     o sin cupo igual salen reels."""
     escritos, fallas = [], 0
-    ya = len(glob.glob(os.path.join(COLA, "*.json")))
+    ya = sum(1 for x in glob.glob(os.path.join(COLA, "*.json")) if con_clips(x))  # 28-dic: los que esperan clips no cuentan como cola llena
     if ya >= 2 * n:  # 17-dic: si la cola ya tiene guiones de sobra (p. ej. los escritos por Claude), no gastar Gemini
         print("DESPENSA llena:", ya, "guiones en la cola; hoy no gasto Gemini.")
         with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as o: o.write("guiones=0\n")
@@ -1142,6 +1201,23 @@ def arreglar_palabras_traduccion(N, toks, lim):
         if lim(str(m.get("desde", ""))) not in toks: m["desde"] = N["palabra_revelacion"]
         if lim(str(m.get("hasta", ""))) not in toks: m["hasta"] = N["palabra_cierre"]
 
+def turnos_traducir(base, ya, minimo=4):
+    """28-dic: da (guion, idioma) uno por uno. Primero el idioma con menos guiones esperando (en empate, árabe: 21-dic, "podrías
+    hacer más en árabe"); en ese idioma, truco o historia según la mezcla 3 a 1. Si falta el tipo que toca, solo usa el otro
+    cuando al idioma le quedan menos de `minimo` guiones, para que ningún canal se quede vacío."""
+    prio = [x.strip() for x in os.environ.get("IDIOMAS_PRIORIDAD", "ar,en,de").split(",")]; solo = os.environ.get("TRADUCIR_SOLO"); probados = set()
+    while True:
+        espera = {lg: sum(1 for x in glob.glob(os.path.join(COLA, lg + "_*.json")) if con_clips(x)) for lg in IDIOMA_DE}  # 28-dic: solo los que tienen clips
+        for lg in sorted(IDIOMA_DE, key=lambda x: (espera[x], prio.index(x) if x in prio else 9)):
+            if solo and lg not in solo.split(","): continue
+            libres = [C for C in base if f"{lg}_{C['clave']}" not in ya and (lg, C["clave"]) not in probados
+                      and con_clips(dict(C, idioma=lg, pagina=IDIOMA_DE[lg][1]))]  # 28-dic: se traduce lo que tiene clips libres en ese idioma
+            if TRUCOS_POR_HISTORIA:
+                toca = toca_truco(IDIOMA_DE[lg][1]); bien = [C for C in libres if (C.get("tipo") == "truco") == toca]
+                libres = bien or (libres if espera[lg] < minimo else [])
+            if libres: probados.add((lg, libres[0]["clave"])); yield libres[0], lg; break
+        else: return
+
 def traducir_hechos(maximo=2):
     """19-dic (pedido del dueño): cada truco de GTA 6 en español sale también en inglés y alemán, con el mismo video
     (escenas, mapas e imágenes) y solo otra voz y otros subtítulos. Traduce con Gemini o, si no hay cupo, con Gemma."""
@@ -1166,26 +1242,24 @@ def traducir_hechos(maximo=2):
         cab = [x[:30].lower() for x in (C.get("titulo", ""), C.get("publicacion", ""), C.get("texto", "")) if len(x) > 12]
         return max([(v.get("vistas") or 0) + 20 * ((v.get("guardados") or 0) + (v.get("compartidos") or 0)) for v in vistas
                     if any(c and c in str(v.get("texto", "")).lower() for c in cab)] or [0])
-    todos = sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)[:80]
+    todos = sorted(glob.glob(os.path.join(HECHOS, "*.json")), key=os.path.getmtime, reverse=True)  # 28-dic: sin tope de 80 (en la nube todos tienen la misma fecha y quedaban trucos sin mirar)
     def _gta(f):
         try: return "vi" in str(json.load(open(f)).get("juego", "")).lower().split()[-1:]
         except Exception: return False  # noqa: BLE001
+    base = []
     for f in sorted(todos, key=lambda f: (not _gta(f), -puntos(f))):  # 23-dic: GTA 6 primero
-        if hechos >= maximo: break
         try: C = json.load(open(f))
         except Exception: continue
         if C.get("idioma") or C.get("tipo") not in ("truco", "noticia", "historia") or os.path.basename(f).startswith(FORMATOS_PROHIBIDOS) or f.endswith((".fallo.json", ".tema_parecido.json", ".texto_malo.json")) or C.get("clave", "").startswith(("errocode_", "kratox_")): continue
-        es_gta = "vi" in str(C.get("juego", "")).lower().split()[-1:]
         try:  # 22-dic: lo retenido por parecerse a otro no se traduce
             import parecidos
             if C.get("clave") in parecidos.retenidos(): continue
         except Exception: pass  # noqa: BLE001
-        # 21-dic (el dueño: "Buen rendimiento en árabe", "podrías hacer más en árabe"): primero el idioma con menos
-        # guiones esperando; en empate, árabe primero (IDIOMAS_PRIORIDAD).
-        prio = [x.strip() for x in os.environ.get("IDIOMAS_PRIORIDAD", "ar,en,de").split(",")]
-        espera = {lg: len(glob.glob(os.path.join(COLA, lg + "_*.json"))) for lg in IDIOMA_DE}
-        for lg in sorted(IDIOMA_DE, key=lambda x: (espera[x], prio.index(x) if x in prio else 9)):
-            if os.environ.get("TRADUCIR_SOLO") and lg not in os.environ["TRADUCIR_SOLO"].split(","): continue
+        base.append(C)
+    if True:  # 28-dic: el turno (idioma y truco o historia) lo da turnos_traducir; antes era un guion a la vez en los tres idiomas
+        for C, lg in turnos_traducir(base, ya):
+            if hechos >= maximo: break
+            es_gta = "vi" in str(C.get("juego", "")).lower().split()[-1:]
             nombre, pag, voces, cierre, serie = IDIOMA_DE[lg]
             # 22-dic (el dueño: "en árabe ... podemos subir los reels de otros juegos ... para hacer pruebas"): el canal árabe
             # recibe también otros juegos; 23-dic: inglés y alemán también (GTA 6 primero).
@@ -1209,7 +1283,7 @@ def traducir_hechos(maximo=2):
                 N = json.loads(json.dumps(C)); N.update(idioma=lg, pagina=pag, clave=clave, titulo=T["titulo"], serie=serie, texto=texto,
                                                          voz=voces[hash(clave) % len(voces)], palabra_guarda=T.get("guarda", ""), palabra_revelacion=T.get("mira", ""),
                                                          palabra_cierre=cierre.split()[0], publicacion=T["publicacion"])
-                N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]; N["ia_traduccion"] = _IA_ULTIMA[0]
+                N.pop("cierre", None); N.pop("voz_elegida", None); N["origen"] = C["clave"]; N["mezcla"] = "28-dic"; N["ia_traduccion"] = _IA_ULTIMA[0]
                 lim = lambda w: w.strip("¿?¡!.,:;…\"«»؟،؛")
                 toks = [lim(w) for w in texto.split()]
                 N.setdefault("escenas", [])  # 21-dic: las historias no traen escenas

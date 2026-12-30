@@ -74,6 +74,10 @@ def momentos_vivos(src, d):
 
 def bajar_video(url, destino):
     if os.path.exists(destino): return
+    if url.startswith("despensa:"):  # 28-dic: juego sin tráiler en las tiendas (Fortnite, Minecraft...): un pedacito de la despensa de apoyo
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import despensa_clips
+        for x in despensa_clips.para_reel(url[9:], "", 3, idioma="es", youtube=True): despensa_clips.bajar_pedacito(x, destino); return
+        sys.exit("No hay pedacitos de " + url[9:])
     if url.startswith("rama:"):  # 18-dic: clip propio de Xbox guardado en una rama privada (rama:clips-xbox/archivo.mp4)
         rama, ruta = url[5:].split("/", 1)
         subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", rama], cwd=RAIZ, check=True)

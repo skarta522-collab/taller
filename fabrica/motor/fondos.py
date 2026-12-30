@@ -133,9 +133,10 @@ def traer_fuentes(C, principal, bajar):
     # despensa; van primero y en orden de lo que más coincide con lo que dice el narrador.
     if os.environ.get("FONDOS_DESPENSA", "si") == "si" and juego_de(C):
         try:
-            import despensa_clips
-            for x in despensa_clips.para_reel(juego_de(C).split("|")[0], C.get("texto", "") + " " + C.get("titulo", ""), int(os.environ.get("FONDOS_DESPENSA_N", "30")),
-                                                venta=C.get("pagina") in ("nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda")):
+            import despensa_clips, parecidos as _P
+            for x in despensa_clips.para_reel(juego_de(C).split("|")[0], C.get("texto", "") + " " + C.get("titulo", ""), int(os.environ.get("FONDOS_DESPENSA_N", "40")),
+                                                venta=C.get("pagina") in ("nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"),
+                                                idioma=_P.idioma_de(C.get("clave", ""), C), youtube=_P.es_youtube(C), pagina=C.get("pagina", "")):
                 os.makedirs(CACHE, exist_ok=True); f = os.path.join(CACHE, "desp_" + x["id"] + ".mp4")
                 try:
                     if not os.path.exists(f): despensa_clips.bajar_pedacito(x, f)
@@ -146,10 +147,11 @@ def traer_fuentes(C, principal, bajar):
                 except Exception as e: print("Despensa: no bajó un pedacito:", str(e)[:80])  # noqa: BLE001
             print("Despensa: pedacitos para este reel:", len(out))
         except Exception as e: print("Despensa no disponible:", str(e)[:80])  # noqa: BLE001
-    try:
+    if not str(C.get("video", "")).startswith("despensa:"):  # 28-dic: juegos sin tráiler en tiendas: todo sale de la despensa
+      try:
         d = dur(principal)
         if con_audio(principal): out.append((fid(C["video"]), principal, partes(principal, d, str(C["video"]).startswith("rama:"))))
-    except Exception as e: print("Fondos: la principal no sirve:", str(e)[:80])  # noqa: BLE001
+      except Exception as e: print("Fondos: la principal no sirve:", str(e)[:80])  # noqa: BLE001
     juego = juego_de(C); urls = list(C.get("fondos") or [])
     juego = juego.split("|")[0]
     try: urls += json.load(open(EXTRA)).get(juego, [])
@@ -159,9 +161,8 @@ def traer_fuentes(C, principal, bajar):
         try:
             subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, check=True, timeout=120)
             idx = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=RAIZ, capture_output=True, text=True).stdout or "[]")
-            norm = lambda t: set(re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).split()) - {"the", "of", "de", "la", "el"}
-            nj = norm(juego.replace("VI", "vi"))
-            propios = ["rama:clips-xbox/" + c["archivo"] for c in idx if norm(c.get("juego")) and (nj <= norm(c.get("juego")) or norm(c.get("juego")) <= nj)]
+            import fuentes
+            propios = ["rama:clips-xbox/" + c["archivo"] for c in idx if fuentes.mismo_juego(c.get("juego"), juego)]  # 28-dic: el mismo juego, no uno parecido
         except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
     # 20-dic: los juegos de editoras con reglas de uso (Microsoft, EA, Ubisoft, Nintendo, Capcom, Epic, Riot...) no dejan
     # uso comercial: sus clips propios no van en páginas que venden (Game Pass, Kratox, tiendas); sí en los canales de trucos.
@@ -323,7 +324,7 @@ def elegir(C, clips, fuentes, clave):
         coincide = lambda i: len(trozos[n_toma] & _palabras(_ETIQ.get(fuentes[i][0], "")))
         orden.sort(key=lambda i: (stock(i), -coincide(i), sum(1 for m in mio if m[0] == fuentes[i][0]), 0 if fuentes[i][0].startswith(("rama:", "despensa:")) else 1))
         if orden and coincide(orden[0]) == 0 and trozos[n_toma]: pedidos.append(" ".join(sorted(trozos[n_toma]))[:120])
-        intentos = 0
+        intentos, por_fuente = 0, {}
         for i in orden:
             fid_, f, tramos = fuentes[i]
             cand = []
@@ -333,9 +334,12 @@ def elegir(C, clips, fuentes, clave):
             rnd.shuffle(cand)
             for s in cand:
                 c = _cruce(s, s + L, usado.get(fid_, []) + [(m[1], m[2]) for m in mio if m[0] == fid_])
-                if c <= TOLERA and intentos >= int(os.environ.get("FONDOS_INTENTOS", "25")): c = L  # 22-dic: sin revisar la imagen no se acepta (antes pasaba sin control)
+                # 28-dic: un mismo pedacito malo (oscuro, con letras o ya visto) se comía los 25 intentos y los demás ni se miraban:
+                # máximo 3 miradas por pedacito y más intentos en total. Las reglas para aceptar una toma son las mismas.
+                if c <= TOLERA and str(fid_).startswith("despensa:") and por_fuente.get(fid_, 0) >= 3: c = L
+                if c <= TOLERA and intentos >= int(os.environ.get("FONDOS_INTENTOS", "60")): c = L  # 22-dic: sin revisar la imagen no se acepta (antes pasaba sin control)
                 elif c <= TOLERA:  # huella de imagen: misma toma desde otra dirección = repetida
-                    intentos += 1
+                    intentos += 1; por_fuente[fid_] = por_fuente.get(fid_, 0) + 1
                     hs = [huella(f, s + 0.4), huella(f, s + L / 2)]
                     if any(_parecida(h, H + mios_h) for h in hs): c = L
                     elif n_toma == 0 and _luz(f, s + 0.3) < 45: c = L  # 22-dic: el arranque tiene que verse claro en el celular

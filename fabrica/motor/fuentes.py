@@ -1,7 +1,7 @@
 """20-dic (el dueño: "pásale a la fábrica la lista de todas las fuentes ... para que todos los trabajadores lo usen"):
 LECTOR COMÚN de temas/fuentes.json. Lo usan el que escribe guiones, el que baja material (fondos.py), el de escenas,
 el de largos, el de dormir y el que arma los textos (créditos y avisos)."""
-import json, os
+import json, os, re, unicodedata
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARCHIVO = os.path.join(RAIZ, "temas", "fuentes.json")
@@ -14,6 +14,26 @@ def datos():
         try: _F = json.load(open(ARCHIVO, encoding="utf-8"))
         except Exception: _F = {"editoras": [], "bancos": [], "creadores": [], "paginas_que_venden": []}  # noqa: BLE001
     return _F
+
+
+_EDICION = set("the of de la el los las del edition edicion directors director cut version remastered remaster remake enhanced "
+               "definitive standard deluxe goty anniversary aniversario special complete".split())
+
+
+def nombre_juego(t):
+    """28-dic: nombre de un juego sin tildes, signos ni palabras de edición, para comparar juegos de verdad."""
+    t = unicodedata.normalize("NFKD", str(t or "").lower().replace("'", "").replace("’", ""))
+    t = re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c))).strip()
+    t = re.sub(r"\bgta\b", "grand theft auto", t); t = re.sub(r"^grand theft auto 6\b", "grand theft auto vi", t); t = re.sub(r"^grand theft auto 5\b", "grand theft auto v", t)
+    w = t.split()
+    return " ".join([x for x in w if x not in _EDICION] or w)
+
+
+def mismo_juego(a, b):
+    """Antes bastaba UNA palabra en común: «Call of Duty: Modern Warfare 4» salía con clips de Forza Horizon 4 y «Mortal
+    Kombat 1» con Battlefield 1. Ahora el nombre completo tiene que ser el mismo (la edición no cuenta)."""
+    a, b = nombre_juego(a), nombre_juego(b)
+    return bool(a) and a == b
 
 
 def editora_de(juego):

@@ -66,7 +66,9 @@ def steam(nombre, con_resenas=False, exacto=False):
         # Solo sirve un resultado que tenga todas las palabras del nombre buscado.
         quiero = set(_norm(nombre).split())
         its = r.get("items") or []
+        import fuentes
         it = next((i for i in its if _norm(i.get("name", "")) == _norm(nombre)), None) or \
+             next((i for i in its if fuentes.mismo_juego(i.get("name", ""), nombre)), None) or \
              (None if exacto else next((i for i in its if quiero <= set(_norm(i.get("name", "")).split()) and len(_norm(i.get("name", "")).split()) <= len(quiero) + 2), None))
         if not it: print("Steam no tiene", nombre, "(o solo juegos con otro nombre)"); return ("", "", 0) if con_resenas else ("", "")
         d = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={it['id']}")[str(it["id"])]["data"]
@@ -131,9 +133,13 @@ def videos_xbox_todos(nombre):
 
 def videos_steam_todos(nombre):
     """20-dic: TODOS los tráilers oficiales del juego en Steam (varios videos = fondos que no se repiten)."""
+    if _norm(nombre) in SIN_TIENDA: return []
     r = bajar("https://store.steampowered.com/api/storesearch/?l=spanish&cc=CO&term=" + urllib.parse.quote(nombre))
     quiero = set(_norm(nombre).split())
-    it = next((i for i in r.get("items") or [] if _norm(i.get("name", "")) == _norm(nombre) or quiero <= set(_norm(i.get("name", "")).split())), None)
+    import fuentes
+    its = r.get("items") or []  # 28-dic: "Ghost of Tsushima DIRECTOR'S CUT" en español es "VERSIÓN DEL DIRECTOR": mismo juego
+    it = next((i for i in its if fuentes.mismo_juego(i.get("name", ""), nombre)), None) or \
+        next((i for i in its if quiero <= set(_norm(i.get("name", "")).split())), None)
     if not it: return []
     d = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={it['id']}")[str(it["id"])]["data"]
     out = []
@@ -141,11 +147,25 @@ def videos_steam_todos(nombre):
         u = next(((m.get(k) or {}).get("max") or (m.get(k) or {}).get("480") for k in ("mp4", "webm") if (m.get(k) or {}).get("max") or (m.get(k) or {}).get("480")), None) \
             or m.get("hls_h264") or m.get("dash_h264")
         if u: out.append(u.replace("http://", "https://"))
-    return out
+    # 28-dic: también los tráileres de las expansiones del mismo juego (misma tienda, misma ficha oficial)
+    for i in [i for i in its if i is not it and not re.search(r"soundtrack|artbook|pack\b|kit\b|suscripci|bonus|mod\b", i.get("name", ""), re.I)][:4]:
+        try:
+            x = bajar(f"https://store.steampowered.com/api/appdetails?l=spanish&cc=CO&appids={i['id']}")[str(i["id"])]["data"]
+            if x.get("type") != "dlc" or str((x.get("fullgame") or {}).get("appid")) != str(it["id"]): continue
+            for m in (x.get("movies") or [])[:3]:
+                u = m.get("hls_h264") or m.get("dash_h264")
+                if u: out.append(u.replace("http://", "https://"))
+        except Exception: pass  # noqa: BLE001
+    return list(dict.fromkeys(out))
+
+
+# 28-dic: no están en Steam con ese nombre y la búsqueda devolvía OTRO juego (Minecraft -> Minecraft Dungeons): sus clips salen de la despensa
+SIN_TIENDA = {"minecraft", "fortnite", "overwatch", "pubg"}
 
 
 def video_de(nombre, con_resenas=False):
     """Juegos de XBOX_IDS: tienda Xbox (la búsqueda de Steam devolvería otro juego, ej. GTA V). Los demás: Steam."""
+    if _norm(nombre) in SIN_TIENDA: return ("", "", 0) if con_resenas else ("", "")
     if nombre not in XBOX_IDS: return steam(nombre, con_resenas)
     v, n = video_xbox(nombre)
     return (v, n, 10 ** 6) if con_resenas else (v, n)
