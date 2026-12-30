@@ -1,0 +1,7 @@
+{"nombre":"champinon","que":"un champiñón entero, de pie, visto de cerca, con el sombrero cerrado y redondeado y el pie corto y grueso",
+"args":"r=.42, sem=0","tamano":"r es el radio del sombrero",
+"medidas":{"alto_entre_ancho":[0.78,1.02],"ancho_del_pie_entre_ancho":[0.26,0.44],"altura_de_lo_mas_ancho":[0.42,0.64],"ancho_arriba_85":[0.50,0.85]},
+"explica":{"alto_entre_ancho":"alto total dividido por el diámetro del sombrero","ancho_del_pie_entre_ancho":"diámetro del pie a un cuarto de la altura, dividido por el diámetro del sombrero","altura_de_lo_mas_ancho":"a qué fracción de la altura total el sombrero es más ancho","ancho_arriba_85":"ancho a 85 % de la altura, dividido por el diámetro del sombrero"},
+"colores":["#6d4a2c","#a07c50","#c4a274","#dcc398"],
+"detalles":["borde del sombrero doblado hacia adentro","laminillas oscuras y finas por debajo del sombrero","un anillo irregular en el pie","formas un poco irregulares, que no parezca un juguete de plástico"],
+"materiales_minimos":2}

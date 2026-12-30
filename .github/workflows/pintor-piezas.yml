@@ -1,0 +1,24 @@
+name: Pintor de piezas (Gemini gratis escribe el dibujo, un programa lo mide)
+# Prueba: solo corre al cambiar pintor/ en esta rama. Gratis: minutos del taller público y llave 1 de Gemini. No publica nada.
+on:
+  push:
+    branches: ["522/pintor-piezas"]
+    paths: ["pintor/**"]
+permissions:
+  contents: read
+concurrency: pintor-piezas
+jobs:
+  pintar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1 libxxf86vm1 libxfixes3 > /dev/null
+          pip install -q uv > /dev/null 2>&1 || pip install -q --break-system-packages uv > /dev/null; python3 -m uv venv -q --python 3.13 v && python3 -m uv pip install -q --python v/bin/python bpy==5.3.1 numpy opencv-python-headless OpenEXR
+      - name: Pedir y medir
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
+        run: |
+          v/bin/python pintor/pide_pieza.py pintor/fichas/champinon.json salida | grep -v "render  " || true
+          for f in salida/*.py; do echo "=== $f"; cat "$f"; done; cat salida/informe.json
