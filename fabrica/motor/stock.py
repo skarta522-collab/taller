@@ -43,9 +43,13 @@ def necesita(C):
 
 
 def tiene(C):
-    """¿Este guion se puede armar hoy sin repetir fondo? Los animados con dibujos propios no necesitan clips."""
-    if C.get("animado") or not C.get("juego") or not se_sabe(): return True
+    """¿Este guion se puede armar hoy sin repetir fondo? 30-dic: los de ilustraciones quietas ("animado") también necesitan
+    clips: el control de publicación los rechaza (23-dic) y gastaban la tanda en reels que nunca salían."""
+    if C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "no") == "si": return True
     import parecidos
+    if not C.get("juego") and "gta6" in str(C.get("clave", "")): C = dict(C, juego="Grand Theft Auto VI")
+    if not se_sabe(): return True
+    if not C.get("juego"): return False  # sin juego no hay de dónde sacar clips
     return libres(C["juego"], C.get("idioma") or parecidos.idioma_de(C.get("clave", ""), C), parecidos.es_youtube(C), C.get("pagina", "")) >= necesita(C)
 
 

@@ -1096,6 +1096,9 @@ def uno(pagina="nivelpro"):
             os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".tema_parecido.json"))
             print("TEMA PARECIDO antes de armar:", C["clave"], "se parece a", otro); CONTEO["antes"] += 1; return ""
     except Exception as e: print("Control de tema no corrió:", str(e)[:80])  # noqa: BLE001
+    if C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") != "si":  # 30-dic: con clips del juego, no con ilustraciones quietas (no se publican)
+        for x in ("animado", "experimento_fondo", "wan"): C.pop(x, None)
+        json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("Cambio las ilustraciones quietas por clips del juego:", C["clave"])
     CONTEO["armados"] += 1
     env_r = dict(os.environ)
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)

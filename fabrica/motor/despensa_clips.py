@@ -230,7 +230,7 @@ def pedidos():
         try: C = json.load(open(os.path.join(RAIZ, "reels", "cola", x)))
         except Exception: continue  # noqa: BLE001
         j = C.get("juego") or (GTA if "gta6" in x else "")
-        if not j or C.get("animado"): continue
+        if not j: continue
         yt = parecidos.es_youtube(C); k = (parecidos.idioma_de(C.get("clave", ""), C) if yt else "fb", yt)
         J.setdefault(j, {}); J[j][k] = J[j].get(k, 0) + stock.necesita(C)
     return {j: max(d.values()) for j, d in sorted(J.items(), key=lambda t: -max(t[1].values()))}
