@@ -603,6 +603,13 @@ def _web(url, js=True):
         b = r.read().decode("utf-8", "ignore")
     return json.loads(b) if js else b
 
+def pagina_wiki(wiki, titulo):
+    """Texto limpio de una página de la wiki de Fandom."""
+    import urllib.parse
+    wt = _web(f"https://{wiki}/api.php?format=json&action=parse&redirects=1&prop=wikitext&page=" + urllib.parse.quote(titulo))["parse"]["wikitext"]["*"]
+    txt = re.sub(r"\{\{[^{}]*\}\}|<[^>]+>|\[\[(?:File|Image|Archivo):[^\]]*\]\]", " ", wt)
+    txt = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", txt); return re.sub(r"'{2,}|={2,}|\s+", " ", txt)
+
 def wiki_texto(wiki, buscar, palabras):
     """Busca en la wiki de Fandom y devuelve (título, trozo de texto) donde aparecen las palabras, o None."""
     import urllib.parse
@@ -611,13 +618,37 @@ def wiki_texto(wiki, buscar, palabras):
     api = f"https://{wiki}/api.php?format=json&"
     res = _web(api + "action=query&list=search&srlimit=3&srsearch=" + urllib.parse.quote(buscar)).get("query", {}).get("search", [])
     for r in res:
-        wt = _web(api + "action=parse&prop=wikitext&page=" + urllib.parse.quote(r["title"]))["parse"]["wikitext"]["*"]
-        txt = re.sub(r"\{\{[^{}]*\}\}|<[^>]+>|\[\[(?:File|Image|Archivo):[^\]]*\]\]", " ", wt)
-        txt = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", txt); txt = re.sub(r"'{2,}|={2,}|\s+", " ", txt)
+        txt = pagina_wiki(wiki, r["title"])
         bajo = txt.lower(); hits = [bajo.find(p.lower()) for p in palabras if p and bajo.find(p.lower()) >= 0]
         if len(hits) >= min(2, len(palabras)):
             c = max(0, min(hits) - 600); return r["title"], txt[c:c + 3500]
     return None
+
+SEMILLAS = ("secret", "easter egg", "hidden location", "how to unlock", "treasure", "collectibles", "best weapon", "tips")
+
+def paginas_de_wiki(wiki, juego, ya=(), maximo=3):
+    """30-dic, plan B de los trucos: la IA inventaba nombres que la wiki no tiene (0 de 12 confirmados y la tanda salía vacía).
+    Aquí es al revés: se parte de páginas que SÍ existen en la wiki y la IA solo explica lo que dice ese texto."""
+    import urllib.parse, random, fuentes as fm
+    wiki = re.sub(r"^https?://|/.*$", "", (wiki or "").strip())
+    if fm.mismo_juego(juego, "Grand Theft Auto VI"): wiki = "gta.fandom.com"
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.fandom\.com", wiki): return []
+    s = _SAGA_W.match(fm.nombre_juego(juego)); extra = juego + " " if s or wiki == "gta.fandom.com" else ""  # wiki de toda la saga: se busca con el nombre del juego
+    vistos, out = {str(x).lower() for x in ya}, []
+    for semilla in random.sample(SEMILLAS, 4):
+        res = _web(f"https://{wiki}/api.php?format=json&action=query&list=search&srlimit=6&srsearch=" + urllib.parse.quote(extra + semilla)).get("query", {}).get("search", [])
+        for x in res:
+            t = x["title"]
+            if t.lower() in vistos or re.search(r"/|history|update|patch|soundtrack|achievement|trophies|credits|cast|voice|list of|^category|glitch|cheat|online", t, re.I): continue
+            vistos.add(t.lower())
+            try: w = (t, pagina_wiki(wiki, t)[:3500])
+            except Exception: continue  # noqa: BLE001
+            if len(w[1]) < 400: continue
+            if fm.de_otro_juego(juego, w[0] + " " + w[1]): continue
+            out.append(w); break
+        if len(out) >= maximo: break
+    return out
+_SAGA_W = re.compile(r"^(.*?[a-z])\s+(?:[0-9]+|[ivx]+)$")
 
 def imagenes_wiki(wiki, titulo, palabras, maximo=4):
     """17-dic: el truco tiene que VERSE (el objeto, el carro, el lugar o el mapa), no solo el tráiler.
@@ -745,8 +776,15 @@ def nuevo_truco(temas, hechos, juego=None, pagina="", idioma="es"):
         ya = [t["tema"] for t in todos if t.get("juego") == g]
         p = gemini(PROPONER.replace("JUEGO", g).replace("YA_HECHOS", ("No repitas estos: " + "; ".join(ya)) if ya else "")
                    + (("\nEl PRIMER candidato tiene que ser este truco: " + os.environ["FORZAR_TRUCO"]) if os.environ.get("FORZAR_TRUCO") else ""))
-        for c in (p or {}).get("candidatos", []):
-            try: w = wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
+        p = p if isinstance(p, dict) else {}
+        def _candidatos():
+            for c in p.get("candidatos", []): yield c, None
+            try: P = paginas_de_wiki(p.get("wiki", ""), g, ya)  # 30-dic, plan B: solo se llega aquí si ninguno de los de arriba sirvió
+            except Exception as e: print("Wiki no respondió:", str(e)[:100]); P = []  # noqa: BLE001
+            print("Plan B de trucos:", len(P), "páginas de la wiki para", g)
+            for w in P: yield {"truco": w[0], "buscar": w[0], "palabras": [w[0].split()[0]]}, w
+        for c, w in _candidatos():
+            try: w = w or wiki_texto(p.get("wiki", ""), c.get("buscar", ""), c.get("palabras", []))
             except Exception as e: print("Wiki no respondió:", str(e)[:100]); w = None  # noqa: BLE001
             if not w: print("No confirmado en la wiki:", g, "-", c.get("truco")); continue
             try: gs = guia_steam(appid, c.get("buscar", ""), c.get("palabras", []))

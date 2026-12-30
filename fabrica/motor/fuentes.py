@@ -59,7 +59,7 @@ def de_otro_juego(juego, texto):
 VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
 NO_VENTA = re.compile(r"halo|gears|forza|fallout|starfield|minecraft|call of duty|grand theft|gta|leonida|vice city|red dead|sea of thieves|diablo|overwatch|"
                     r"doom|elder scrolls|skyrim|oblivion|wolfenstein|indiana jones|avowed|warcraft|starcraft|max payne|bully|hellblade|age of empires|"
-                    r"flight simulator|state of decay|crash bandicoot|spyro|candy crush|tony hawk|rockstar|microsoft|xbox game studios|bethesda|blizzard|activision", re.I)
+                    r"flight simulator|state of decay|crash bandicoot|spyro|candy crush|tony hawk|rockstar|microsoft|xbox game studios|south of midnight|hi-fi rush|psychonauts|grounded|\bori\b|pentiment|outer worlds|perfect dark|\bfable\b|\bquake\b|dishonored|\bprey\b|ghostwire|evil within|bethesda|blizzard|activision", re.I)
 
 
 def no_va_en_venta(k, pagina, texto=""):
