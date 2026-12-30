@@ -166,9 +166,17 @@ def revisar_reserva(B):
         B["tanda_extra"] = AHORA
     if reserva == 0: avisar(B, "reserva0", "La fábrica se quedó sin reels listos para los próximos horarios. Ya pedí una tanda extra.")
 
+def revisar_planes(B):
+    """30-dic: si el plan C de un canal también falló, o el programa volvió a la versión anterior, un solo aviso (máximo cada 12 h)."""
+    import base64
+    try: P = json.loads(base64.b64decode(api(f"repos/{PRIV}/contents/temas/plan_actual.json")["content"]))
+    except Exception: print("Sin planes todavía"); return
+    print("Planes:", {g: p.get("plan") for g, p in P.get("grupos", {}).items()})
+    for a in P.get("avisos", []): avisar(B, "plan_" + a["clave"], a["texto"])
+
 if __name__ == "__main__":
     B = cargar()
-    for paso in (revisar_fallas, revisar_horarios, revisar_trabados, revisar_despensa, revisar_espacio, revisar_reserva):
+    for paso in (revisar_fallas, revisar_horarios, revisar_trabados, revisar_despensa, revisar_espacio, revisar_reserva, revisar_planes):
         try: paso(B)
         except Exception as e: print("Paso", paso.__name__, "falló:", e)
     B["hechos"] = dict(list(B["hechos"].items())[-400:]); B["nuevos"] = B["nuevos"][-100:]

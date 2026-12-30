@@ -8,6 +8,10 @@ name: Vigilante de la fabrica (siempre 6 horas de trabajo)
 on:
   schedule:
     - cron: "7 * * * *"
+  # 30-dic: GitHub se salta la mayoría de los horarios «cada hora» (corría cada 5 h). Ahora también lo despierta el fin de cada tanda.
+  workflow_run:
+    workflows: ["Tanda en un idioma (a pedido)", "Fabrica de reels - tanda de la tarde (taller)", "Fabrica de reels - corrida diaria (taller)"]
+    types: [completed]
   workflow_dispatch:
 permissions:
   actions: write
@@ -17,12 +21,25 @@ jobs:
   vigilar:
     runs-on: ubuntu-latest
     if: vars.VIGILANTE != 'no'
+    timeout-minutes: 20
     steps:
+      - name: ¿Ya miró hace poco?
+        id: hace
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          seguir=si
+          if [ "${{ github.event_name }}" = workflow_run ]; then
+            u=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/vigilante-fabrica.yml/runs?status=success&per_page=10" \
+              --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | select(((.updated_at|fromdate) - (.run_started_at|fromdate)) > 25) | .run_started_at | fromdate] | max // 0")
+            [ $(( $(date +%s) - u )) -lt 2700 ] && seguir=no
+          fi
+          echo "seguir=$seguir" >> "$GITHUB_OUTPUT"; echo "Seguir: $seguir"
       # 23-dic (el dueño: "se supone que la fábrica trabaja sola"): antes de lanzar, se mide el RESULTADO (Shorts que pasan
       # la revisión para los próximos 3 días, por canal) y los rechazos reparables vuelven solos a la cola ya corregidos.
       # Solo números en este registro público; el detalle queda en la rama privada (conteo.json).
       - name: Contar aprobados y reparar la cola
         id: conteo
+        if: steps.hace.outputs.seguir == 'si'
         continue-on-error: true
         env:
           LLAVE: ${{ secrets.FABRICA_LLAVE }}
@@ -31,27 +48,34 @@ jobs:
           git clone -q --depth 1 "https://x-access-token:${LLAVE}@github.com/skarta522-collab/fabrica-reels.git" f
           cd f && git clone -q --depth 1 --filter=blob:limit=200k --sparse --branch videos "https://x-access-token:${LLAVE}@github.com/skarta522-collab/fabrica-reels.git" vj
           dia=$(TZ=America/Bogota date +%Y-%m-%d)
-          python3 motor/lote_noche.py vj /tmp/tanda "$dia" 3 > /tmp/lote.txt 2>&1 || true
+          # 30-dic: se mira a 10 días para poder llenar una reserva de 7; lo ya programado en YouTube también cuenta
+          GH_TOKEN="$LLAVE" gh api "repos/skarta522-collab/fabrica-reels/contents/shorts_subidos.json?ref=youtube" -H "Accept: application/vnd.github.raw" > /tmp/subidos.json 2>/dev/null || echo '{}' > /tmp/subidos.json
+          export SUBIDOS=/tmp/subidos.json
+          python3 motor/lote_noche.py vj /tmp/tanda "$dia" 10 > /tmp/lote.txt 2>&1 || true
           python3 motor/reparar_cola.py /tmp/tanda/lista.json vj vj/conteo.json | sed -E 's/[a-z0-9_]{12,}/[reel]/g'
+          python3 motor/respaldos.py decidir . vj /tmp/subidos.json "$GITHUB_SHA" || true   # plan A, B o C de cada grupo y tablero
           git config --global user.name fabrica; git config --global user.email fabrica@users.noreply.github.com
-          if [ -n "$(git status --porcelain reels/cola)" ]; then git add reels/cola && git commit -qm "Vigilante: rechazos reparables de vuelta a la cola" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done; fi
-          cd vj && git add conteo.json && git commit -qm "Conteo del vigilante" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done || true
+          if [ -n "$(git status --porcelain reels/cola temas/plan_actual.json)" ]; then git add reels/cola temas/plan_actual.json && git commit -qm "[skip ci] Vigilante: plan de cada grupo y rechazos de vuelta a la cola" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done; fi
+          cd vj && git add conteo.json TABLERO.md && git commit -qm "Conteo del vigilante" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done || true
       - name: Una tanda por canal, siempre
+        if: steps.hace.outputs.seguir == 'si'
         env:
           GH_TOKEN: ${{ github.token }}
-          A_GAMER: ${{ steps.conteo.outputs.aprobados_yt_gamer }}
-          A_ES: ${{ steps.conteo.outputs.aprobados_yt_es }}
-          A_AR: ${{ steps.conteo.outputs.aprobados_yt_gta6ar }}
-          A_EN: ${{ steps.conteo.outputs.aprobados_yt_gta6secrets }}
-          A_DE: ${{ steps.conteo.outputs.aprobados_yt_gta6de }}
+          A_GAMER: ${{ steps.conteo.outputs.cubre_yt_gamer }}
+          A_ES: ${{ steps.conteo.outputs.cubre_yt_es }}
+          A_AR: ${{ steps.conteo.outputs.cubre_yt_gta6ar }}
+          A_EN: ${{ steps.conteo.outputs.cubre_yt_gta6secrets }}
+          A_DE: ${{ steps.conteo.outputs.cubre_yt_gta6de }}
+          EN_PAUSA: ${{ steps.conteo.outputs.en_pausa }}
           FB_MIN: ${{ steps.conteo.outputs.fb_min }}
         run: |
-          echo "Aprobados próximos 3 días: Secretos Gamer ${A_GAMER:-0}, Secretos de GTA 6 ${A_ES:-0}, árabe ${A_AR:-0}, inglés ${A_EN:-0}, alemán ${A_DE:-0}"
+          echo "Terminados más programados (meta 21 = 7 días): Secretos Gamer ${A_GAMER:-0}, Secretos de GTA 6 ${A_ES:-0}, árabe ${A_AR:-0}, inglés ${A_EN:-0}, alemán ${A_DE:-0}"
           R="$GITHUB_REPOSITORY"
           vivas=$(gh api "repos/$R/actions/workflows/tanda-idioma.yml/runs?per_page=60" --jq '[.workflow_runs[] | select(.status != "completed") | .display_title] | join(",")')
           echo "Tandas vivas: ${vivas:-ninguna}"
           lanzar() {  # paginas idioma cantidad parte traducir aprobados
-            if [ "${6:-0}" -ge 9 ]; then echo "$1: ya tiene ${6} aprobados para 3 días, no hace falta otra tanda"; return; fi
+            if [ "${6:-0}" -ge 21 ]; then echo "$1: reserva completa (${6}), no hace falta otra tanda"; return; fi
+            case ";$EN_PAUSA;" in *";$1;"*) echo "$1: en pausa (plan C): espera material o cupo, no repite una tanda que va a dar 0"; return;; esac
             if echo ",$vivas," | grep -q ",Tanda $1,"; then echo "$1: ya tiene tanda corriendo o en fila"; return; fi
             gh api -X POST "repos/$R/actions/workflows/tanda-idioma.yml/dispatches" -f ref=main -f "inputs[paginas]=$1" -f "inputs[idioma]=$2" \
               -f "inputs[cantidad]=$3" -f "inputs[parte]=$4" -f "inputs[traducir]=$5" && echo "$1: tanda nueva ($3 reels)"
@@ -63,5 +87,8 @@ jobs:
           lanzar gta6de de 4 2/3 4 ${A_DE:-0}
           # 24-dic: las páginas de Facebook que se quedaban sin cola (Game pass bogota, Ultimate, Nexseller, Mi Tiendita)
           # 28-dic: para llenar el mes en Facebook (Nivel Pro y Game pass bogota primero) sigue hasta tener 30 por página
-          lanzar nivelpro,gamepassbogota,gpultimate,nexseller,mitienda es 5 2/3 0 $(( ${FB_MIN:-0} >= 30 ? 9 : 0 ))
+          lanzar nivelpro,gamepassbogota,gpultimate,nexseller,mitienda es 5 2/3 0 $(( ${FB_MIN:-0} >= 30 ? 21 : 0 ))
           for g in varios gta6; do gh api -X POST "repos/$R/actions/workflows/despensa-clips.yml/dispatches" -f ref=main -f "inputs[grupo]=$g" && echo "Despensa: $g"; done
+          # 30-dic: el médico tampoco corría cada hora: si lleva más de 70 min sin mirar, se le llama
+          m=$(gh api "repos/$R/actions/workflows/medico.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // "2026-01-01T00:00:00Z" | fromdate')
+          if [ $(( $(date +%s) - m )) -gt 4200 ]; then gh api -X POST "repos/$R/actions/workflows/medico.yml/dispatches" -f ref=main && echo "Médico llamado"; fi

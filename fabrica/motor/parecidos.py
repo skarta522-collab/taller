@@ -121,6 +121,23 @@ def anotar(k, video, H=None, idioma=None):
     json.dump(H, open(os.path.join(REG, re.sub(r"[^\w.-]", "_", k)[:120] + ".json"), "w"))
 
 
+# 30-dic: el mismo guion rehecho con otras tomas (_yt, _yt2, _v3) pasaba como si fuera otro video: la mitad de los "listos" eran repetidos.
+def base_de(k): return re.sub(r"(_yt\d*|_v\d+)+$", "", k)
+
+
+def grupo_de(ruta): return "es" if ruta in ("yt_es", "yt_gamer") else ruta  # los dos canales en español no comparten guion
+
+
+def salidos(R):
+    """Guiones que ya salieron o tienen fecha, por canal. Los dos canales en español cuentan como uno. Lo solo apartado para el PC no cuenta."""
+    try: S = json.load(open(os.environ.get("SUBIDOS", "shorts_subidos.json"), encoding="utf-8"))
+    except Exception: S = {}  # noqa: BLE001
+    P = [(v.get("k", k), v.get("ruta") or "") for k, v in S.items()]
+    P += [tuple(k.split("#")[:2]) for k, v in R.items() if "#yt" in k and not k.startswith("_") and isinstance(v, dict)
+          and (v.get("video") or v.get("api") or v.get("manual") or (v.get("buffer") and not v.get("buffer_fallido")))]
+    return {(base_de(k), grupo_de(r)) for k, r in P}
+
+
 def retenidos():
     try: return set(json.load(open(RET)).get("claves", []))
     except Exception: return set()  # noqa: BLE001

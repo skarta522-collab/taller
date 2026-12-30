@@ -234,6 +234,9 @@ def rutas_yt(E, R, futuro):
         libres = huecos_yt(R, clave); print("YouTube", nombre or "Secretos Gamer", "horas libres:", [time.strftime("%d %H:%M", time.gmtime(t - 5 * 3600)) for t in libres])
         for k in reversed(list(publ)):  # lo más nuevo primero
             if not libres: break
+            try:  # 30-dic: el mismo guion rehecho (_yt, _yt2, _v3) no sale dos veces en el canal
+                if (parecidos.base_de(k), parecidos.grupo_de(clave)) in parecidos.salidos(R): continue
+            except NameError: pass
             if "@" in k or k.startswith("prueba") or (k + "#" + clave) in R or k in futuro or R.get(k, {}).get("viejo") or k in RETENIDOS or not filtro(k): continue
             try:  # 23-dic: los mismos controles de la entrega antes de mandar a YouTube (logo, escena, texto, arranque)
                 mot = parecidos.bloqueo_publicar(k, youtube=True)
