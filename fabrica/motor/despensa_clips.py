@@ -427,6 +427,9 @@ def trabajar(grupo):
         try: os.remove(f)
         except Exception: pass  # noqa: BLE001
         hechas += 1; por_juego[juego] = por_juego.get(juego, 0) + 1
+        if hechas % 4 == 0 and nuevos:  # 28-dic: el índice se guarda en el camino: si la corrida se corta, lo bajado no se pierde y otra tanda ya lo ve
+            try: guardar_indice(R, grupo, I + nuevos)
+            except Exception as e: print("Índice a medias no guardado:", str(e)[:60])  # noqa: BLE001
     I += nuevos
     guardar_indice(R, grupo, I)
     print(f"DESPENSA {grupo}: +{len(nuevos)} pedacitos nuevos de {hechas} fuentes; quedan {len(libres) + len(nuevos)} sin usar; {round((time.time() - t0) / 60)} min")
