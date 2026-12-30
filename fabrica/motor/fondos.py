@@ -262,7 +262,10 @@ PRENSA = re.compile(r"EUROGAMER|\bIGN\b|GAMESPOT|PC ?GAMER|POLYGON|GAME ?INFORME
                     r"COMING SOON|OUT NOW|\bWWW\.|\.COM\b|©|®|™|ALL RIGHTS RESERVED|“|”", re.I)
 
 
-def _cartel(f, t):
+ESPANOL = re.compile(r"\b(los|las|con|tus|una|del|para|que|nuevos?|nuevas?|este|esta|todos|todas|más|trucos?|juego|gráficos|pantalla|mejor|también|como)\b", re.I)
+
+
+def _cartel(f, t, otro_idioma=False):
     """22-dic: cartel de prensa, logo o texto del tráiler en la toma (lee el texto con tesseract si está instalado)."""
     import shutil as _sh
     if not _sh.which("tesseract"): return False
@@ -271,6 +274,7 @@ def _cartel(f, t):
                               "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=30).stdout
         txt = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"], input=png, capture_output=True, timeout=30).stdout.decode("utf-8", "ignore")
         palabras = re.findall(r"[A-Za-z]{4,}", txt)
+        if otro_idioma and (ESPANOL.search(txt) or len(palabras) >= 2): return True  # 30-dic: letreros en español del tráiler salían en los canales en inglés, alemán y árabe
         return bool(PRENSA.search(txt)) or len(palabras) >= 3  # 23-dic: texto escrito (cartel, subtítulos quemados, redes) = no sirve
     except Exception: return False  # noqa: BLE001
 
@@ -345,7 +349,7 @@ def elegir(C, clips, fuentes, clave):
                     elif n_toma == 0 and _luz(f, s + 0.3) < 45: c = L  # 22-dic: el arranque tiene que verse claro en el celular
                     elif _misma_escena(fid_, s, hs, mio) >= MAX_ESCENA: c = L  # 22-dic: máximo 2 tomas de la misma escena por reel
                     elif min(_luz(f, s + L / 2), _luz(f, s + max(L - 0.3, 0.1))) < 24: c = L  # 22-dic: nada casi negro (fundidos, carteles de prensa y logos del tráiler)
-                    elif not str(fid_).startswith("rama:") and (_cartel(f, s + L / 2) or _cartel(f, s + 0.3)): c = L  # 22-dic: sin carteles de prensa ni logos
+                    elif not str(fid_).startswith("rama:") and (_cartel(f, s + L / 2, bool(C.get("idioma"))) or _cartel(f, s + 0.3, bool(C.get("idioma")))): c = L  # 22-dic: sin carteles de prensa ni logos
                     else:
                         mejor = (c, fid_, f, s, hs); break
                 if mejor is None or c < mejor[0]: mejor = (c, fid_, f, s, [])

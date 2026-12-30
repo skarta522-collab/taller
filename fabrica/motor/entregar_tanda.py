@@ -71,6 +71,22 @@ def oscuros(f):
     return malos
 
 
+def letras_espanol(f):
+    """30-dic: letreros en español del tráiler ("NUEVOS TRUCOS CON MOTOS") en un Short en inglés, alemán o árabe. Un cuadro cada 4 s."""
+    import shutil
+    if not shutil.which("tesseract"): return ""
+    from concurrent.futures import ThreadPoolExecutor
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import fondos
+    def lee(t):
+        p = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", str(t), "-i", f, "-frames:v", "1", "-vf", "scale=960:-2,format=gray",
+                            "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True).stdout
+        x = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11"], input=p, capture_output=True, env={**os.environ, "OMP_THREAD_LIMIT": "1"}).stdout.decode("utf-8", "ignore")
+        return fondos.ESPANOL.search(x)
+    T = [1] + list(range(3, int(duracion(f)) - 6, 4))
+    with ThreadPoolExecutor(4) as e: malos = [t for t, x in zip(T, e.map(lee, T)) if x]
+    return f"letrero en español en el segundo {malos[0]}" if malos else ""
+
+
 def hoja(items, out):
     fotos = []
     for i, (k, f) in enumerate(items):
@@ -115,6 +131,7 @@ def main():
             if e and not grave: x.setdefault("aviso", []).append(e); e = ""
             if o: x.setdefault("aviso", []).append(f"tramo casi negro corto hacia el segundo {o[0]}"); o = []
         if o: e = (e + "; " if e else "") + f"tramo casi negro hacia el segundo {o[0]}"
+        if not e and x["ruta"] in ("yt_gta6secrets", "yt_gta6de", "yt_gta6ar"): e = letras_espanol(f)
         if e:
             fuera.append((x["clave"], e)); os.remove(f); continue
         x["duracion"] = round(duracion(f), 1); buenos.append(x)
