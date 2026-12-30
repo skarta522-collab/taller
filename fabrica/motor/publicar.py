@@ -122,7 +122,8 @@ def aprobar_avisados(E):
         try:  # 22-dic: un reel retenido por parecerse a otro no se aprueba
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)))); import parecidos
             if k in parecidos.retenidos(): continue
-            mot = parecidos.bloqueo_publicar(k)  # 23-dic: arranque oscuro = portada negra en Facebook: no sale
+            import fuentes
+            mot = parecidos.bloqueo_publicar(k) or ("juego de Microsoft o Rockstar en una página que vende" if fuentes.no_va_en_venta(k, pagina_de(k)) else "")  # 23-dic: arranque oscuro = portada negra en Facebook: no sale
             if mot: E.setdefault("no_pasaron", []).append(k); print("NO PASÓ el control de publicación:", k, "-", mot); continue
         except Exception: pass  # noqa: BLE001
         if time.time() - t < ESPERA: print(f"Esperando: {k} se puede rechazar {int((ESPERA - (time.time() - t)) // 60)} min más"); continue
@@ -508,7 +509,8 @@ def publicar(E):
     for k in [k for k in E["aprobados"] if pagina_de(k) in IDIOMAS]:
         E["publicados"][k] = {"youtube": pagina_de(k), "listo": time.time()}; E["aprobados"].remove(k)
         print("Listo para YouTube", pagina_de(k), ":", k)
-    pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba")]
+    import fuentes
+    pend = [k for k in E["aprobados"] if k not in E["publicados"] and not k.startswith("prueba") and not fuentes.no_va_en_venta(k, pagina_de(k))]
     E.setdefault("programados", []); E.setdefault("ig_pend", [])
     if not E.get("copias_reprogramadas_19dic"):  # 19-dic (su "Sí, reprogámalas"): una sola vez
         reprogramar_copias(E)

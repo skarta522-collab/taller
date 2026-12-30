@@ -55,6 +55,18 @@ def de_otro_juego(juego, texto):
     return "habla de " + s.group(1) + " " + sorted(otros)[0] if otros else ""
 
 
+# 28-dic: las páginas que venden no llevan juegos de Microsoft ni de Rockstar (reglas de uso de esas editoras).
+VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
+NO_VENTA = re.compile(r"halo|gears|forza|fallout|starfield|minecraft|call of duty|grand theft|gta|leonida|vice city|red dead|sea of thieves|diablo|overwatch|"
+                    r"doom|elder scrolls|skyrim|oblivion|wolfenstein|indiana jones|avowed|warcraft|starcraft|max payne|bully|hellblade|age of empires|"
+                    r"flight simulator|state of decay|crash bandicoot|spyro|candy crush|tony hawk|rockstar|microsoft|xbox game studios|bethesda|blizzard|activision", re.I)
+
+
+def no_va_en_venta(k, pagina, texto=""):
+    """30-dic: lo mismo al publicar: reels viejos de Halo, Forza o GTA seguían en la fila de las páginas que venden."""
+    return pagina in VENDEN and bool(NO_VENTA.search((k + " " + texto).replace("_", " ")))
+
+
 def editora_de(juego):
     j = (juego or "").lower()
     return next((e for e in datos().get("editoras", []) if any(x in j for x in e.get("juegos", []))), None)

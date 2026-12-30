@@ -1003,9 +1003,7 @@ def espera_fondo(f):
 
 # 28-dic: las páginas que venden no llevan juegos de Microsoft ni de Rockstar (reglas de uso de esas editoras).
 VENDEN = {"nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"}
-_MS_RS = re.compile(r"halo|gears|forza|fallout|starfield|minecraft|call of duty|grand theft|gta|leonida|vice city|red dead|sea of thieves|diablo|overwatch|"
-                    r"doom|elder scrolls|skyrim|oblivion|wolfenstein|indiana jones|avowed|warcraft|starcraft|max payne|bully|hellblade|age of empires|"
-                    r"flight simulator|state of decay|crash bandicoot|spyro|candy crush|tony hawk|rockstar|microsoft|xbox game studios|bethesda|blizzard|activision", re.I)
+sys.path.insert(0, os.path.join(RAIZ, "motor")); from fuentes import NO_VENTA as _MS_RS  # 30-dic: la lista vive en fuentes.py; publicar.py usa la misma
 
 def prohibido_en(pagina, C):
     return pagina in VENDEN and bool(_MS_RS.search(" ".join(str(C.get(k, "")) for k in ("juego", "titulo", "clave", "video")).replace("_", " ")))

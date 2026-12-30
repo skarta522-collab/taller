@@ -7,7 +7,7 @@
 Uso: python3 motor/reparar_cola.py <lista.json de lote_noche> <rama videos> <salida conteo.json>"""
 import collections, glob, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import parecidos, rehacer_youtube as RY
+import fuentes, parecidos, rehacer_youtube as RY
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H, COLA = os.path.join(RAIZ, "reels", "hechos"), os.path.join(RAIZ, "reels", "cola")
@@ -60,7 +60,8 @@ def main(lista, salida):
         pg = lambda k: (open(os.path.join(V, k + "_pagina.txt")).read().strip() if os.path.exists(os.path.join(V, k + "_pagina.txt")) else "")
         for p in ("nivelpro", "gamepassbogota", "kratox", "gpultimate", "nexseller", "mitienda"):
             fut = sum(1 for x in E.get("programados", []) if x[2] == p and x[3] > time.time())
-            esp = sum(1 for k in set(E.get("aprobados", [])) | set(E.get("avisados", {})) if k not in E.get("publicados", {}) and pg(k) == p)
+            esp = sum(1 for k in set(E.get("aprobados", [])) | set(E.get("avisados", {})) if k not in E.get("publicados", {}) and pg(k) == p
+                      and k not in ret and k not in E.get("no_pasaron", []) and k not in E.get("retirados", []) and not k.startswith("prueba") and not fuentes.no_va_en_venta(k, p))
             fb[p] = fut + esp
     except Exception as e: print("Sin reserva de Facebook:", str(e)[:80])  # noqa: BLE001
     out = {"facebook_reserva": fb, "armado_hoy": {"dia": hoy, "armados": dia["armados"], "hechos": dia["hechos"], "rechazados_antes_de_armar": dia["antes"],
