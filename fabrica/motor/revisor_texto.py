@@ -125,11 +125,14 @@ _CRED = [  # (español, inglés, alemán, árabe) — los más largos primero
     ("Video de Pixabay", "Video from Pixabay", "Video von Pixabay", "فيديو من Pixabay"),
     ("Créditos de video:", "Video credits:", "Videoquellen:", "مصادر الفيديو:"),
     ("Tráiler oficial", "Official trailer", "Offizieller Trailer", "العرض الرسمي"),
+    ("Gameplay de uso libre:", "Free-to-use gameplay:", "Frei nutzbares Gameplay:", "لقطات لعب حرة الاستخدام:"),
+    ("(editado)", "(edited)", "(bearbeitet)", "(معدّل)"),
 ]
 
 
 def traducir_creditos(pub, idioma):
+    pub = pub.replace("credit is appreciated", "Gameplay de uso libre: free2use (archive.org)")  # 30-dic: salía la frase del permiso en vez del crédito
     i = {"en": 1, "de": 2, "ar": 3}.get(idioma)
     if not i: return pub
     for fila in _CRED: pub = pub.replace(fila[0], fila[i])
-    return pub
+    return re.sub(r"¿[^?\n]*\?[ \t]*", "", pub).strip()  # 30-dic: una pregunta en español se colaba en la descripción en inglés
