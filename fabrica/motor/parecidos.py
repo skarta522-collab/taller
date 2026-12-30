@@ -138,6 +138,15 @@ def salidos(R):
     return {(base_de(k), grupo_de(r)) for k, r in P}
 
 
+RUTA_DE = {"secretosgamer": "yt_gamer", "gta6es": "yt_es", "gta6ar": "yt_gta6ar", "gta6secrets": "yt_gta6secrets", "gta6de": "yt_gta6de"}
+def ya_salio(C):
+    """30-dic: ¿este guion ya salió, tiene fecha o está listo en su canal? Una tanda gastaba su hora en repetirlo."""
+    r = RUTA_DE.get(C.get("pagina"))
+    if not r: return False
+    try: return [base_de(C.get("clave", "")), grupo_de(r)] in json.load(open(os.path.join(os.path.dirname(RET), "ya_salieron.json"), encoding="utf-8"))
+    except Exception: return False  # noqa: BLE001
+
+
 def retenidos():
     try: return set(json.load(open(RET)).get("claves", []))
     except Exception: return set()  # noqa: BLE001

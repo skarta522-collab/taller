@@ -1091,6 +1091,9 @@ def uno(pagina="nivelpro"):
     C = json.load(open(f))
     try:  # 23-dic: revisar ANTES de armar: un tema o gancho casi igual a otro del mismo idioma no se arma (se aparta, no se bota)
         sys.path.insert(0, os.path.join(RAIZ, "motor")); import parecidos
+        if parecidos.ya_salio(C):
+            os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".ya_salio.json"))
+            print("YA SALIÓ en su canal, no se repite:", C["clave"]); CONTEO["antes"] += 1; return ""
         otro = parecidos.guion_parecido(C)
         if otro:
             os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".tema_parecido.json"))

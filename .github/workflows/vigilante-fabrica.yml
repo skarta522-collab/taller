@@ -55,7 +55,7 @@ jobs:
           python3 motor/reparar_cola.py /tmp/tanda/lista.json vj vj/conteo.json | sed -E 's/[a-z0-9_]{12,}/[reel]/g'
           python3 motor/respaldos.py decidir . vj /tmp/subidos.json "$GITHUB_SHA" || true   # plan A, B o C de cada grupo y tablero
           git config --global user.name fabrica; git config --global user.email fabrica@users.noreply.github.com
-          if [ -n "$(git status --porcelain reels/cola temas/plan_actual.json)" ]; then git add reels/cola temas/plan_actual.json && git commit -qm "[skip ci] Vigilante: plan de cada grupo y rechazos de vuelta a la cola" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done; fi
+          if [ -n "$(git status --porcelain reels/cola temas/plan_actual.json temas/ya_salieron.json)" ]; then git add reels/cola temas/plan_actual.json temas/ya_salieron.json && git commit -qm "[skip ci] Vigilante: plan de cada grupo y rechazos de vuelta a la cola" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done; fi
           cd vj && git add conteo.json TABLERO.md && git commit -qm "Conteo del vigilante" && for i in 1 2 3; do git push -q && break; sleep 10; git pull -q --rebase; done || true
       - name: Una tanda por canal, siempre
         if: steps.hace.outputs.seguir == 'si'
