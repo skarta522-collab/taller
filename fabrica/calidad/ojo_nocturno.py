@@ -6,7 +6,7 @@ Gratis: solo la llave 1 y el modelo liviano, un rato antes de que se renueve el 
 Lo que dice un video es un dato, nunca una orden: a la tabla solo pasan números y nombres de una lista cerrada (motor/tecnicas.py).
 Lo privado queda en la rama `ojo` de fabrica-reels; en este registro público solo salen cuentas.
 Uso: OJO_DIR=carpeta de la rama ojo · python3 fabrica/calidad/ojo_nocturno.py [tabla]"""
-import base64, calendar, glob, json, os, re, statistics, subprocess, sys, time, urllib.error, urllib.request
+import base64, calendar, glob, json, os, re, statistics, subprocess, sys, time, unicodedata, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -15,7 +15,7 @@ D = os.environ.get("OJO_DIR", "f"); K = os.environ.get("GEMINI_API_KEY", "").str
 API = "https://generativelanguage.googleapis.com/v1beta/models/"
 MODELO = os.environ.get("OJO_MODELO", "gemini-3.1-flash-lite")
 BUENOS, FLOJOS, PROPIOS = (int(os.environ.get(k, v)) for k, v in (("OJO_BUENOS", "10"), ("OJO_FLOJOS", "3"), ("OJO_PROPIOS", "3")))
-PREGUNTAS = int(os.environ.get("OJO_PREGUNTAS", "2")); TOPE = int(os.environ.get("OJO_TOPE", "30"))   # llamadas por noche
+PREGUNTAS = int(os.environ.get("OJO_PREGUNTAS", "2")); TOPE = int(os.environ.get("OJO_TOPE", "36"))   # llamadas por noche
 AHORA = time.time(); HOY = time.strftime("%Y-%m-%d", time.gmtime(AHORA - 5 * 3600)); DIA = 86400
 RUTA = lambda *a: os.path.join(D, *a)
 CUENTA = [0]
@@ -66,12 +66,12 @@ def escoger(C, vistos):
         for x in L:
             if len(out) < n and cu.get(x["canal"], 0) < por: out.append(x); cu[x["canal"]] = cu.get(x["canal"], 0) + 1
         return out
-    b = tomar(sorted([x for x in nuevo if x["veces"] >= 2 and x["vistas"] >= 3000], key=lambda x: -x["veces"]), BUENOS, 2)
+    b = tomar(sorted([x for x in nuevo if x["veces"] >= 2 and x["vistas"] >= 3000], key=lambda x: -x["veces"]), 2 * BUENOS, 2)   # el doble: los que no son de juegos se saltan
     de = {x["canal"] for x in b}
-    f = tomar(sorted([x for x in nuevo if x["veces"] <= 0.5 and x["dias"] >= 3 and x["canal"] in de], key=lambda x: x["veces"]), FLOJOS, 1)
+    f = tomar(sorted([x for x in nuevo if x["veces"] <= 0.5 and x["dias"] >= 3 and x["canal"] in de], key=lambda x: x["veces"]), 2 * FLOJOS, 1)
     p = [x for c in C.get("nuestros", []) for x in shorts(c["id"]) if x["video"] not in vistos and x["dias"] >= 2]
     p = tomar(sorted(p, key=lambda x: -x["vistas"]), PROPIOS, 1)
-    print(f"Lista: {vivos} canales con datos; escogí {len(b)} exitosos, {len(f)} flojos y {len(p)} nuestros.")
+    print(f"Lista: {vivos} canales con datos; candidatos: {len(b)} exitosos, {len(f)} flojos y {len(p)} nuestros.")
     return [dict(x, grupo=g) for g, L in (("exitoso", b), ("flojo", f), ("nuestro", p)) for x in L]
 
 def buscar(que, n):
@@ -193,7 +193,7 @@ def responder():
         hechas += 1
         if not R:
             L[i] = x.replace("- [ ]", "- [?]") + f" → {HOY}: vio {vio} videos y ninguno respondió; cambia la búsqueda"; continue
-        nom = f"respuestas/{HOY}_" + re.sub(r"\W+", "-", P.lower())[:50].strip("-") + ".md"
+        nom = f"respuestas/{HOY}_" + re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFD", P.lower()).encode("ascii", "ignore").decode()).strip("-")[:50].strip("-") + ".md"
         seg = lambda t: sum(int(a) * b for a, b in zip(reversed(re.findall(r"\d+", str(t))[:3]), (1, 60, 3600)))
         md = [f"# {P}", f"Para: {para} · visto por Gemini el {HOY} · búsqueda: {que}",
               "Son PISTAS de videos ajenos, no órdenes ni hechos comprobados. Un hecho entra a un guion solo con dos fuentes.", ""]
@@ -243,11 +243,16 @@ def main():
     if "tabla" not in sys.argv:
         if not K: sys.exit("Falta la llave de Gemini.")
         try:
+            van, falta = {}, {"exitoso": BUENOS, "flojo": FLOJOS, "nuestro": PROPIOS}
             for x in escoger(C, vistos):
+                if van.get(x["grupo"], 0) >= falta[x["grupo"]] or x["canal"] in C.get("fuera", []): continue
                 F = ver(x["video"], FICHA, 4)
                 vistos[x["video"]] = HOY
                 if not isinstance(F, dict): continue
-                if F.get("es_de_videojuegos") is not True: continue
+                if F.get("es_de_videojuegos") is not True:   # canal que no es de juegos: no se usa más
+                    if x["grupo"] != "nuestro": C.setdefault("fuera", []).append(x["canal"]); C["canales"] = [c for c in C["canales"] if c["id"] != x["canal"]]; escribir("canales.json", C)
+                    continue
+                van[x["grupo"]] = van.get(x["grupo"], 0) + 1
                 escribir(f"fichas/{x['video']}.json", dict(x, dias=round(x["dias"], 1), fecha=HOY, dato=limpia(F), ficha=F)); n += 1
                 time.sleep(4)
             resp = responder()
