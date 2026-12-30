@@ -6,6 +6,8 @@
 # Solo lee: no publica, no borra, no cambia nada en TikTok ni en Facebook.
 import datetime as dt, json, os, re, statistics, subprocess, sys, urllib.parse, urllib.request
 
+# 19-dic: canales de YouTube (vistas de los Shorts, lectura pública sin llave). Los canales sin @ conocido se agregan en la variable.
+CANALES_YT = [c for c in os.environ.get("CANALES_YOUTUBE", "@GTA6Secrets-r1l,@GTA6Geheimnis,@SecretosGamerOficial" + os.environ.get("CANALES_YOUTUBE_EXTRA", "")).split(",") if c]
 CUENTAS_TIKTOK = [c for c in os.environ.get("CUENTAS_TIKTOK", "game.pass.ultimat64,game.pass.ultimat7").split(",") if c]
 # 17-dic: las tres páginas de la fábrica (Nivel Pro, Game pass bogota, Kratox Games). Con FB_USER_TOKEN se leen todas.
 PAGINAS_FB = [x for x in os.environ.get("PAGINAS_FB", "304710882726199,304882732713014,1526621357205478").split(",") if x]
@@ -72,6 +74,47 @@ def tiktok(cuenta):
                     "guardados": e.get("save_count", e.get("collect_count")), "duracion": e.get("duration")})
     return out
 
+# ---------- YouTube Shorts (página pública con yt-dlp, sin llave; solo vistas) ----------
+def youtube_api(canal, llave):
+    """23-dic: la página pública de YouTube no da vistas desde GitHub (pide comprobar que no es un robot; no se salta).
+    Con una llave gratis de la API de datos de YouTube (YT_API_KEY, solo lectura pública) sí llegan."""
+    def api(ruta, **q):
+        q["key"] = llave
+        with urllib.request.urlopen("https://www.googleapis.com/youtube/v3/" + ruta + "?" + urllib.parse.urlencode(q), timeout=60) as r: return json.load(r)
+    ch = (api("channels", part="contentDetails", forHandle=canal.lstrip("@")).get("items") or [{}])[0]
+    subidas = ((ch.get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+    if not subidas: raise RuntimeError("canal no encontrado en la API")
+    ids = [i["contentDetails"]["videoId"] for i in api("playlistItems", part="contentDetails", playlistId=subidas, maxResults=min(MAX_VIDEOS, 50)).get("items", [])]
+    out = []
+    for v in (api("videos", part="snippet,statistics,contentDetails", id=",".join(ids)).get("items", []) if ids else []):
+        s, sn = v.get("statistics", {}), v.get("snippet", {})
+        num = lambda k: int(s[k]) if str(s.get(k, "")).isdigit() else None
+        out.append({"red": "YouTube", "cuenta": canal, "id": v["id"], "url": "https://www.youtube.com/shorts/" + v["id"],
+                    "fecha": dt.datetime.fromisoformat(sn.get("publishedAt", "").replace("Z", "+00:00")).astimezone(BOG).isoformat() if sn.get("publishedAt") else "",
+                    "texto": (sn.get("title") or "")[:300], "vistas": num("viewCount"), "me_gusta": num("likeCount"), "comentarios": num("commentCount"),
+                    "compartidos": None, "guardados": None, "duracion": None})
+    return out
+
+def youtube(canal):
+    if os.environ.get("YT_API_KEY", "").strip(): return youtube_api(canal, os.environ["YT_API_KEY"].strip())
+    p = subprocess.run(["yt-dlp", "-J", "--flat-playlist", "--ignore-errors", "--playlist-end", str(MAX_VIDEOS),
+                        f"https://www.youtube.com/{canal}/shorts"], capture_output=True, text=True, timeout=300)
+    if not p.stdout.strip(): raise RuntimeError((p.stderr or "sin respuesta")[-300:])
+    out = []
+    for e in (json.loads(p.stdout) or {}).get("entries") or []:
+        if not e: continue
+        if e.get("view_count") is None and e.get("id"):  # la lista corta a veces no trae vistas: se lee ese Short
+            try:
+                q = subprocess.run(["yt-dlp", "-J", "--skip-download", f"https://www.youtube.com/shorts/{e['id']}"], capture_output=True, text=True, timeout=120)
+                e = {**e, **{k: v for k, v in (json.loads(q.stdout or "{}") or {}).items() if k in ("view_count", "like_count", "comment_count", "timestamp", "duration", "title")}}
+            except Exception: pass  # noqa: BLE001
+        texto = e.get("title") or ""
+        out.append({"red": "YouTube", "cuenta": canal, "id": str(e.get("id")), "url": e.get("url") or f"https://www.youtube.com/shorts/{e.get('id')}",
+                    "fecha": dt.datetime.now(BOG).isoformat() if not e.get("timestamp") else dt.datetime.fromtimestamp(e["timestamp"], BOG).isoformat(),
+                    "texto": texto[:300], "vistas": e.get("view_count"), "me_gusta": e.get("like_count"), "comentarios": e.get("comment_count"),
+                    "compartidos": None, "guardados": None, "duracion": e.get("duration")})
+    return out
+
 # ---------- Facebook (Graph API, solo lectura) ----------
 def graph(ruta, **q):
     q = {k: v for k, v in q.items() if v is not None}
@@ -88,8 +131,18 @@ def facebook():
 def facebook_pagina(PAGINA_FB):
     pag = graph(PAGINA_FB, fields="access_token,name", access_token=TOKEN)
     tok = pag.get("access_token") or TOKEN
-    reels = graph(f"{PAGINA_FB}/video_reels", fields="id,description,created_time,permalink_url,length",
-                  limit=MAX_VIDEOS, access_token=tok).get("data", [])
+    # 23-dic: con limit=30 el medidor dejó de ver los reels nuevos desde el 20-dic. Ahora pide hasta 4 páginas de
+    # resultados, ordena por fecha y se queda con los más nuevos.
+    j = graph(f"{PAGINA_FB}/video_reels", fields="id,description,created_time,updated_time,permalink_url,length", limit=100, access_token=tok)
+    reels = j.get("data", [])
+    for _ in range(3):
+        sig = (j.get("paging") or {}).get("next")
+        if not sig or not sig.startswith("https://graph.facebook.com/"): break
+        with urllib.request.urlopen(sig, timeout=60) as r: j = json.load(r)
+        reels += j.get("data", [])
+    reels.sort(key=lambda r: r.get("created_time", ""), reverse=True)
+    print("Facebook", pag.get("name", PAGINA_FB), "reels leídos:", len(reels), "más nuevo:", (reels[0].get("created_time", "") if reels else "-"))
+    reels = reels[:MAX_VIDEOS]
     out = []
     for r in reels:
         met = {}
@@ -159,6 +212,9 @@ def main():
     for c in CUENTAS_TIKTOK:
         try: videos += tiktok(c)
         except Exception as e: avisos.append(f"No pude leer TikTok @{c}: {str(e)[:160]}")  # noqa: BLE001
+    for c in CANALES_YT:
+        try: videos += youtube(c)
+        except Exception as e: avisos.append(f"No pude leer YouTube {c}: {str(e)[:160]}")  # noqa: BLE001
     if TOKEN:
         try: videos += facebook()
         except Exception as e: avisos.append(f"No pude leer la página de Facebook: {str(e)[:160]}")  # noqa: BLE001
@@ -183,6 +239,20 @@ def main():
     with open(hist, "a", encoding="utf-8") as f:
         for v in videos: f.write(json.dumps({"dia": t.date().isoformat(), **v}, ensure_ascii=False) + "\n")
     json.dump(videos, open(os.path.join(DATOS, "ultimo.json"), "w"), ensure_ascii=False, indent=1)
+    # 19-dic (idea del dueño): reels con "Meta: N me gusta". Si llegan, se anota y la fábrica hace el truco prometido.
+    mf = os.path.join(DATOS, "metas.json"); M = json.load(open(mf)) if os.path.exists(mf) else {}
+    for v in videos:
+        m = re.search(r"Meta: (\d+) me gusta", v.get("texto", ""))
+        if m and n(v.get("me_gusta")) >= int(m.group(1)) and v["id"] not in M:
+            M[v["id"]] = {"meta": int(m.group(1)), "fecha": t.isoformat(), "url": v.get("url", ""), "cuenta": v.get("cuenta", "")}
+            msg = f"Un reel de {v.get('cuenta', '')} llegó a la meta de {m.group(1)} me gusta. La fábrica arma el truco prometido en la próxima tanda."
+            avisos.append(msg)
+            if os.environ.get("NTFY_TEMA"):
+                try: urllib.request.urlopen(urllib.request.Request("https://ntfy.sh/" + os.environ["NTFY_TEMA"], msg.encode(), {"Title": "Meta cumplida", "Tags": "dart"}), timeout=20)
+                except Exception: pass  # noqa: BLE001
+    json.dump(M, open(mf, "w"), ensure_ascii=False, indent=1)
+    try: ordenar_ia(videos)
+    except Exception as e: print("No pude ordenar las IA:", str(e)[:100])  # noqa: BLE001
 
     md = [f"# Medidor de reels – {sello(t)} (Bogotá)", ""]
     md += [f"- ⚠️ {a}" for a in avisos] + ([""] if avisos else [])
@@ -247,10 +317,43 @@ def experimentos_hechos():
         try: C = json.load(open(f, encoding="utf-8"))
         except Exception: continue  # noqa: BLE001
         k = _clave_texto(C.get("publicacion", ""))
-        if k: out[k] = C.get("experimento") or "normal"; _VOZ[k] = C.get("voz", "dalia")
+        if k: out[k] = C.get("experimento") or "normal"; _VOZ[k] = C.get("voz", "dalia"); _IA[k] = (C.get("ia") or "guardado").split(":")[0]
+        _IA_CLAVE[C.get("clave", "")] = (C.get("ia") or "guardado").split(":")[0]
     return out
 
 _VOZ = {}  # narrador de cada reel (lo llena experimentos_hechos)
+_IA, _IA_CLAVE = {}, {}  # 19-dic: qué IA escribió cada guion
+
+ORDEN_BASE = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "sambanova"]
+def ordenar_ia(videos):
+    """19-dic (pedido del dueño): la fábrica aprende qué IA escribe mejor. Por cada IA: % de reels que pasan la revisión
+    automática y mediana de puntaje (vistas, guardados, compartidos). Con 5 reels medidos o más, una IA puede adelantarse;
+    sin datos se respeta el orden por calidad. Resultado: medidor/ia_orden.json, que la fábrica lee antes de escribir."""
+    rev = {}
+    try:
+        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "videos"], check=True, capture_output=True, timeout=60)
+        A = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:aprobados.json"], capture_output=True, text=True, check=True).stdout)
+        malos = set(A.get("no_pasaron", {}))
+        for k in set(A.get("avisados", {})) | malos:
+            ia = _IA_CLAVE.get(k)
+            if ia: r = rev.setdefault(ia, [0, 0]); r[0] += k not in malos; r[1] += 1
+    except Exception as e: print("Sin revisiones para comparar IA:", str(e)[:80])  # noqa: BLE001
+    pts = {}
+    for v in videos:
+        ia = _IA.get(_clave_texto(v.get("texto", "")))
+        if ia and isinstance(v.get("vistas"), (int, float)): pts.setdefault(ia, []).append(puntaje(v))
+    datos = {ia: {"reels_medidos": len(pts.get(ia, [])), "puntaje": round(statistics.median(pts[ia])) if pts.get(ia) else None,
+                  "pasan_revision": (f"{rev[ia][0]}/{rev[ia][1]}" if ia in rev else None)} for ia in set(pts) | set(rev)}
+    def nota(ia):
+        d = datos.get(ia) or {}
+        if (d.get("reels_medidos") or 0) < 5: return None
+        tasa = rev[ia][0] / rev[ia][1] if ia in rev and rev[ia][1] else 1
+        return d["puntaje"] * tasa
+    con = sorted([x for x in ORDEN_BASE if nota(x) is not None], key=lambda x: -nota(x))
+    orden, it = [], iter(con)
+    for x in ORDEN_BASE: orden.append(next(it) if nota(x) is not None else x)  # los que tienen datos se reordenan entre sí
+    json.dump({"orden": orden, "datos": datos, "fecha": ahora().isoformat()}, open(os.path.join(DATOS, "ia_orden.json"), "w"), ensure_ascii=False, indent=1)
+    print("Orden de IA:", " > ".join(orden), "|", datos)
 
 
 def puntaje(v):

@@ -28,7 +28,7 @@ def revisar(video, pagina="nivelpro", texto=""):
         dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
                                    capture_output=True, text=True).stdout.strip())
         flujos = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video],
-                                capture_output=True, text=True).stdout.split()
+                                capture_output=True, text=True).stdout.replace(",", " ").split()  # con perfil de color, ffprobe dice «video,»
     except Exception:  # noqa: BLE001
         return ["el archivo está dañado o no se pudo abrir"], {}
     datos["segundos"] = round(dur, 1)

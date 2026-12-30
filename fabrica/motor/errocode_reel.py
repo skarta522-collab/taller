@@ -18,16 +18,26 @@ FUENTE2 = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONDO, ACENTO, BLANCO, GRIS = (15, 23, 42), (249, 115, 22), (255, 255, 255), (148, 163, 184)
 
 REGLAS = """Eres el guionista de Errocode (sitio que explica códigos de error de aparatos, carros y servicios).
-Escribe el guion de un reel vertical de 30 a 40 segundos (entre 70 y 95 palabras), narrado por una voz femenina mexicana.
+Escribe el guion de un reel vertical de 35 a 45 segundos (entre 80 y 110 palabras), narrado por una voz femenina mexicana.
+Método (20-dic-2026, estudio de 750 shorts): la gente desliza cuando ya sabe la respuesta. Abre una pregunta en el primer
+segundo, mantenla abierta con algo nuevo cada 10 a 15 segundos y deja la respuesta para el final.
+Escribe al revés: primero piensa la respuesta final, luego el gancho, y lo demás en medio sin destripar el final.
 Reglas:
 - Usa SOLO lo que dice la PÁGINA de abajo. No inventes causas, pasos, números ni modelos.
-- Abre con una pregunta directa con la marca y el código (ej. "¿Tu aire Midea muestra E4?").
-- Di en palabras sencillas qué significa, luego uno o dos pasos que la persona puede hacer sola, y cuándo llamar a un técnico.
+- "gancho": UNA frase de máximo 14 palabras con la marca y el código, que muestre el momento raro o preocupante
+  (ej. "Tu lavadora Samsung se frena a mitad del ciclo y en la pantalla aparece LC."). Que deje una pregunta en la cabeza.
+  NO digas qué significa. Nada de "hola", "sabías que" ni presentaciones. Sin datos de enciclopedia.
+- "giros": 3 tramos cortos (1 o 2 frases cada uno, unas 15 a 22 palabras). Cada uno trae algo NUEVO de la página que
+  complica o sube lo que está en juego (qué pasa si lo ignoras, el error que casi todos cometen, una pista, qué NO es),
+  sin revelar todavía qué significa el código ni cómo se arregla. El último giro abre la puerta: "pero lo que de verdad pasa es otra cosa..." o similar.
+- "respuesta": al final, en palabras sencillas qué significa, uno o dos pasos que la persona puede hacer sola y cuándo llamar a un técnico.
 - Nada de pasos peligrosos (abrir tableros con corriente, gas, alta tensión): para eso, técnico.
-- Cierra exactamente con: "Busca tu código en errocode punto com."
-- Español latino neutro, frases cortas, tono amable.
-Devuelve SOLO JSON: {"titulo": "...", "texto": "guion completo", "tarjetas": ["4 o 5 frases muy cortas, máx. 34 letras cada una, que resumen el guion en orden"], "publicacion": "texto para Facebook e Instagram, 2 o 3 frases, sin enlaces, con 3 a 5 hashtags",
+- Español latino neutro, frases cortas, tono amable. No escribas el cierre: se agrega solo.
+Devuelve SOLO JSON: {"titulo": "pregunta corta sin la respuesta", "gancho": "...", "giros": ["...", "...", "..."], "respuesta": "...",
+ "tarjetas": ["5 frases muy cortas, máx. 34 letras cada una, una por tramo en orden (gancho, 3 giros, respuesta), sin destripar la respuesta antes de la última"],
+ "publicacion": "texto para Facebook e Instagram, 2 o 3 frases que dejen la pregunta abierta, sin enlaces (el programa agrega el de la página), con 3 a 5 hashtags",
  "videos": ["3 o 4 búsquedas cortas EN INGLÉS para encontrar videos de fondo del aparato o la situación, de lo más concreto a lo más general (ej. \"air conditioner indoor unit\", \"air conditioner remote control\", \"technician repairing air conditioner\")"]}"""
+CIERRE = "Busca tu código en errocode punto com."
 
 UA = {"User-Agent": "fabrica-reels/1.0 (GitHub Actions; videos de fondo para reels)"}
 LICENCIAS_LIBRES = ("cc0", "public domain", "dominio público", "cc by", "cc-by")  # sin "NC" ni "ND"
@@ -147,17 +157,32 @@ def leer_pagina(url):
     return titulo, texto[:5000]
 
 
-def guion(titulo, texto):
+def armar(g, codigo=""):
+    """Junta gancho + giros + respuesta + cierre y revisa el método: pregunta al inicio, respuesta al final, giros en medio."""
+    gancho, giros, resp = (g.get("gancho") or "").strip(), [x.strip() for x in g.get("giros") or [] if isinstance(x, str) and x.strip()], (g.get("respuesta") or "").strip()
+    if not gancho or len(giros) < 2 or not resp: return None, "faltan partes (gancho, giros o respuesta)"
+    if len(gancho.split()) > 16: return None, "el gancho es largo"
+    if re.match(r"(hola|sab[ií]as|¿sab[ií]as|hoy te|en este)", gancho.lower()): return None, "el gancho empieza con presentación o dato"
+    if codigo and len(codigo) <= 6 and " " not in codigo and codigo.lower().replace("-", " ") not in gancho.lower().replace("-", " ") and codigo.lower() not in gancho.lower().replace(" ", "-"):
+        return None, "el gancho no nombra el código"
+    t = " ".join([gancho] + giros + [resp, CIERRE])
+    n = len(t.split())
+    if not 65 <= n <= 125: return None, f"{n} palabras"
+    if len(resp.split()) > 0.45 * n: return None, "la respuesta se come el reel"
+    return t, ""
+
+
+def guion(titulo, texto, codigo=""):
     from piloto import gemini  # el mismo cliente gratis de la fábrica (elige modelo solo, reintenta, salta los que ya no existen)
     for _ in range(3):
-        g = gemini(REGLAS + "\n\nTÍTULO DE LA PÁGINA: " + titulo + "\n\nPÁGINA:\n" + texto)
+        g = gemini(REGLAS + "\n\nTÍTULO DE LA PÁGINA: " + titulo + "\n\nCÓDIGO: " + codigo + "\n\nPÁGINA:\n" + texto)
         if not g: return None
-        t = g.get("texto", "")
-        n = len(t.split())
-        if 55 <= n <= 110 and "errocode" in t.lower() and len(g.get("tarjetas", [])) >= 3:
+        t, motivo = armar(g, codigo)
+        if t and len(g.get("tarjetas", [])) >= 3:
+            g["texto"] = t
             g["tarjetas"] = [c[:40] for c in g["tarjetas"][:5]]
             return g
-        print("Guion no cumplió las reglas (", n, "palabras ), otra vez")
+        print("Guion no cumplió el método (", motivo or "tarjetas", "), otra vez")
     return None
 
 
@@ -269,13 +294,19 @@ def main():
             leido = leer_pagina(url)
             if not leido: continue
             titulo, texto = leido
-            g = guion(titulo, texto)
             partes = url.rstrip("/").split("/")
+            g = guion(titulo, texto, partes[-1].replace("error-", "").replace("-", " ").upper())
             if not g: hechos.append(url); continue
             clave = ("prueba_" if prueba else "") + "errocode_" + re.sub(r"[^a-z0-9]+", "_", "_".join(partes[-2:]).lower()).strip("_")
             if url in rehacer: clave += "_v2"  # nombre nuevo: el viejo quedó retirado
             tema = " ".join(partes[-3:-1]).replace("-", " ")
             hacer(clave, g, partes[-1].upper(), tema)
+            # 21-dic (plan de indexación aprobado por el dueño): cada reel lleva el enlace a la página de su código,
+            # para llevarle visitas reales (Google vuelve antes a lo que la gente visita)
+            fp = os.path.join(SALIDA, clave + "_publicacion.txt")
+            if os.path.exists(fp) and url.startswith(SITIO + "/"):
+                t = open(fp).read().rstrip("\n")
+                if url not in t: open(fp, "w").write(t + "\n\n👉 Respuesta completa: " + url + "\n📚 Los códigos más buscados: " + SITIO + "/mas-buscados/\n")  # 22-dic: también la página madre
             if not prueba: hechos.append(url)
             claves.append(clave); print("HECHO", clave, url)
         except Exception as e:  # noqa: BLE001  (una página que falla no detiene las demás)

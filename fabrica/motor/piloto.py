@@ -165,7 +165,9 @@ _LLAVES_MALAS, _TURNO, _MODELOS_POR = set(), [0], {}
 # El medidor reordena solo con lo que funciona de verdad (medidor/ia_orden.json en la rama datos-medidor).
 CADENA_DEFECTO = ["gemini_flash", "openrouter", "glm", "gemini_lite", "gemma", "cloudflare", "sambanova", "groq"]
 _IA_ULTIMA, _CADENA = [""], []
-CONTEO = {"armados": 0, "hechos": 0, "antes": 0, "terminados_rechazados": 0}  # 23-dic: número diario (temas/conteo_armado/)
+CONTEO = {"armados": 0, "hechos": 0, "antes": 0, "terminados_rechazados": 0, "causas": {}}  # 23-dic: número diario (temas/conteo_armado/)
+def anotar_causa(c): CONTEO["causas"][c] = CONTEO["causas"].get(c, 0) + 1  # 28-dic: por qué no salió cada reel (lo lee respaldos.py)
+
 def cadena():
     if _CADENA: return _CADENA
     orden = [x.strip() for x in os.environ.get("IA_ORDEN", "").split(",") if x.strip()]
@@ -1097,7 +1099,8 @@ def uno(pagina="nivelpro"):
     CONTEO["armados"] += 1
     env_r = dict(os.environ)
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)
-        r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f], env=env_r)
+        r = subprocess.run(["python3", os.path.join(RAIZ, "motor", "hacer_reel.py"), f], env=env_r, stderr=subprocess.PIPE, text=True, errors="replace")
+        if r.stderr: print(r.stderr[-3000:].rstrip(), flush=True)  # 28-dic: se guarda para saber el motivo
         if r.returncode == 0: break
         if r.returncode in (9, 10) and intento < 2:  # 23-dic: terminado pero parecido u oscuro: otra vez con OTRAS tomas, no se bota
             CONTEO["terminados_rechazados"] += 1; env_r["FONDOS_OTRAS"] = str(intento + 1)
@@ -1115,15 +1118,20 @@ def uno(pagina="nivelpro"):
             except Exception as e: print("Respaldo animado falló:", str(e)[:100])  # noqa: BLE001
         if r.returncode == 8:  # 22-dic: texto dañado (revisor_texto): no se reintenta, se aparta para rehacer el guion
             os.makedirs(HECHOS, exist_ok=True); shutil.move(f, os.path.join(HECHOS, C["clave"] + ".texto_malo.json"))
-            print("TEXTO DAÑADO", C["clave"]); return ""
+            anotar_causa("texto_danado"); print("TEXTO DAÑADO", C["clave"]); return ""
         if r.returncode == 7 and _es_gta(C) and not _SIN_GTA[0]:
             _SIN_GTA[0] = True; print("Ya no queda GTA 6 libre: el resto de la corrida va con otros juegos grandes.")
         if r.returncode == 7:  # 20-dic: fondo repetido: no se reintenta; el guion queda en la cola para otro día
-            C["fondo_espera"] = time.time(); json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
+            anotar_causa("sin_tomas_libres"); C["fondo_espera"] = time.time(); json.dump(C, open(f, "w"), ensure_ascii=False, indent=1)
             print("Fondo repetido: dejo", C["clave"], "en la cola para cuando haya video libre."); return ""
         print(f"Intento {intento + 1} falló para", C["clave"]); time.sleep(30)
     os.makedirs(HECHOS, exist_ok=True)
     if r.returncode != 0:  # no se pudo (video caído, etc.): se aparta para no trabarse
+        import respaldos; por = respaldos.causa(r.returncode, r.stderr or ""); anotar_causa(por)
+        if (por in respaldos.TEMPORAL or por == "codigo_roto") and C.get("esperas_tecnicas", 0) < 4:
+            # 28-dic: si se cayó la voz, un servicio o el programa, el guion no tiene la culpa: vuelve a la cola y se intenta en unas 2 h
+            C["esperas_tecnicas"] = C.get("esperas_tecnicas", 0) + 1; C["fondo_espera"] = time.time() - (float(os.environ.get("FONDO_ESPERA_H", "6")) - 2) * 3600
+            json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("FALLA PASAJERA (", por, "):", C["clave"], "vuelve a la cola"); return ""
         shutil.move(f, os.path.join(HECHOS, C["clave"] + ".fallo.json")); print("FALLO", C["clave"]); return ""
     shutil.move(f, os.path.join(HECHOS, C["clave"] + ".json"))
     shutil.rmtree(os.path.join(RAIZ, "reels", "escenas", C["clave"]), ignore_errors=True)  # 20-dic: escenas ya usadas
@@ -1359,6 +1367,10 @@ def meta_cumplida():
     json.dump(hechas + falta, open(hechas_f, "w"), indent=1); print("Meta cumplida: esta tanda hace el truco de dinero prometido")
 
 def main():
+    try:  # 28-dic: plan A, B o C que dejó el vigilante para este grupo (temas/plan_actual.json)
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import respaldos; respaldos.aplicar(RAIZ); CONTEO["inspector"] = respaldos.inspector()
+    except Exception as e: print("Plan no leído:", str(e)[:80])  # noqa: BLE001
+    if os.environ.get("PLAN_SIN_IA") == "si": _SIN_CUPO[0] = True; os.environ["TRADUCIR_POR_CORRIDA"] = "0"; print("Plan C: esta tanda usa guiones ya escritos.")
     poner_whatsapp()
     try: meta_cumplida()
     except Exception as e: print("Metas saltadas:", str(e)[:100])  # noqa: BLE001
@@ -1386,17 +1398,19 @@ def main():
             k = uno(pag)
         except Exception as e:  # noqa: BLE001  un reel que falla no tumba los demás
             errores += 1; print("ERROR en un reel:", type(e).__name__, str(e)[:200])
+            anotar_causa("codigo_roto" if isinstance(e, (NameError, TypeError, AttributeError, ImportError, SyntaxError)) else "servicio_caido")
             if errores >= 2: print("Dos errores seguidos: paro y guardo lo hecho."); break
             continue
         errores = 0
         if k is None:
+            anotar_causa("sin_guion")
             if pag in IDIOMAS or pag in VENDEN: continue  # 28-dic: sin guion para esa página: sigue con las demás
             break
         if k: hechos.append(k)
     CONTEO["hechos"] = len(hechos)
     try:  # 23-dic: un archivo por corrida (las tandas en paralelo no chocan); el vigilante los suma por día
         d = os.path.join(RAIZ, "temas", "conteo_armado"); os.makedirs(d, exist_ok=True)
-        json.dump(dict(CONTEO, paginas=os.environ.get("PAGINAS_ROTACION", ""), ts=int(time.time())),
+        json.dump(dict(CONTEO, paginas=os.environ.get("PAGINAS_ROTACION", ""), ts=int(time.time()), sha=os.environ.get("SHA_CODIGO", ""), distintas=os.environ.get("COPIAS_DISTINTAS", ""), plan=os.environ.get("PLAN_SIN_IA", "")),
                   open(os.path.join(d, time.strftime("%Y-%m-%d", time.gmtime(time.time() - 5 * 3600)) + "_" + os.environ.get("GITHUB_RUN_ID", str(int(time.time()))) + ".json"), "w"))
         print("CONTEO", CONTEO)
     except Exception: pass  # noqa: BLE001

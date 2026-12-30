@@ -38,20 +38,20 @@ jobs:
       - name: Herramientas gratis
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core tesseract-ocr > /dev/null 2>&1
-          pip install -q edge-tts yt-dlp pillow numpy faster-whisper > /dev/null 2>&1   # 22-dic: faster-whisper = inspector de voz
+          pip install -q edge-tts yt-dlp pillow numpy faster-whisper "av<19" > /dev/null 2>&1   # 22-dic: faster-whisper = inspector de voz; 28-dic: av 19 lo dejaba sin correr
           if [ "${{ inputs.trabajo }}" = escenas ]; then pip install -q torch --index-url https://download.pytorch.org/whl/cpu > /dev/null 2>&1; pip install -q transformers > /dev/null 2>&1; fi
           mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
       - name: Modelo del inspector de voz (caché, gratis)
         uses: actions/cache@v4
         with: { path: ~/.cache/huggingface, key: whisper-base-v1 }
       - name: Poner el código público sobre los datos privados
-        run: cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/
+        # 28-dic: lo pone y lo prueba; si el último cambio está dañado, usa solo la última versión que sacó reels (respaldos.py)
+        run: python3 codigo/fabrica/motor/respaldos.py preparar f codigo || { cp codigo/fabrica/motor/*.py f/motor/ && cp codigo/fabrica/calidad/*.py f/calidad/; }
       - name: Armar (aquí solo sale un resumen)
         id: reel
         working-directory: f
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}  # llave de respaldo (si existe)
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}   # 19-dic: IA de respaldo gratis si Gemini no da
           GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}   # 19-dic: imágenes de respaldo (Workers AI gratis)
@@ -88,8 +88,9 @@ jobs:
           sudo fallocate -l 6G /swapextra 2>/dev/null && sudo chmod 600 /swapextra && sudo mkswap /swapextra >/dev/null && sudo swapon /swapextra || true
           ( while true; do echo "RECURSOS $(date -u +%H:%M:%S) memoria $(free -m | awk '/Mem/{print $3"/"$2" MB"}') intercambio $(free -m | awk '/Swap/{print $3"/"$2" MB"}') disco libre $(df -h / | awk 'NR==2{print $4}') último: $(grep -aE '^(HECHO|LISTO|FALLO|Intento|TEXTO|Fondo)' /tmp/registro_taller_$TRABAJO.txt 2>/dev/null | tail -1 | sed -E 's/[0-9]{3} [0-9]{3} [0-9]{4}/[número]/g; s#/home/runner/[^ ]*/##g' | cut -c1-80)"; sleep 30; done ) &
           set +e; GITHUB_OUTPUT=/tmp/salida_paso.txt $cmd > /tmp/registro_taller_$TRABAJO.txt 2>&1; st=$?; set -e
+          if [ "$TRABAJO" = piloto ] && [ $st -ne 0 ]; then python3 motor/respaldos.py murio . /tmp/registro_taller_piloto.txt || true; fi
           echo "Resumen:"
-          grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ESCENAS|Escenas hechas|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló)" /tmp/registro_taller_$TRABAJO.txt \
+          grep -aE "^(LISTO|HECHO|GUION|DESPENSA|ESCENAS|Escenas hechas|ERROR|FALLO|Se acabó|Cupo diario|NO SALIÓ|Dos errores|Gemini lento|Gemini falló|PLAN|CONTEO|FALLA PASAJERA)" /tmp/registro_taller_$TRABAJO.txt \
             | sed -E 's#/home/runner/[^ ]*/##g; s/[0-9]{3} [0-9]{3} [0-9]{4}/[número]/g' | cut -c1-140 || true
           cat /tmp/salida_paso.txt >> "$GITHUB_OUTPUT" 2>/dev/null || true
           echo "Terminó con código $st."
