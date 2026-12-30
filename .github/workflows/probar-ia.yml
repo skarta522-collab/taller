@@ -29,8 +29,13 @@ jobs:
           import asyncio, json, os, re, sys, time
           sys.path[:0] = ["motor", "calidad"]
           import piloto as P, hacer_reel as H
-          P.toca_truco = lambda p: True   # la prueba es de trucos
-          for i, pag in enumerate(("secretosgamer", "gta6es")):
+          P.toca_truco = lambda p: True   # la prueba es de trucos, con temas ya confirmados
+          open("motor/temas_auto.py", "w").write("")
+          P.escenas_del_truco = lambda x, t: [{"palabra": "Mira", "etiqueta": "PRUEBA"}]
+          T0 = json.load(open(P.TEMAS))
+          for i, (pag, k) in enumerate((("secretosgamer", "avistamiento_del_o"), ("gta6es", "cofre_del_tesoro_s"), ("secretosgamer", "craneo_ojo_negro"), ("secretosgamer", "bunker_subterraneo"))):
+              T = [dict(t, clave=f"prueba_{i}", sin_fotos=False) for t in T0 if t["clave"].endswith(k)]
+              json.dump(T, open(P.TEMAS, "w"))
               try: f = P.guion_desde_tema(pag)
               except Exception as e: print("FALLA", pag, type(e).__name__); continue
               if not f: print("SIN GUION", pag); continue
