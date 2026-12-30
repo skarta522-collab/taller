@@ -721,7 +721,7 @@ def nuevo_truco(temas, hechos, juego=None, pagina="", idioma="es"):
     """Agrega a la cola UN tema de truco confirmado (juegos grandes primero, rotando). Devuelve el tema o None."""
     import urllib.parse, random
     sys.path.insert(0, os.path.join(RAIZ, "motor")); from temas_auto import video_de as steam, bajar, XBOX_IDS
-    import fuentes
+    import fuentes, fuentes as fuentes_m   # más abajo "fuentes" pasa a ser la lista del truco
     grandes = [l.strip() for l in open(os.path.join(RAIZ, "temas", "juegos_grandes.txt")) if l.strip() and not l.startswith("#")]
     todos = [t for t in temas if t.get("tipo") == "truco"]
     cuenta = {g: sum(1 for t in todos if t.get("juego") == g) for g in grandes}
@@ -760,6 +760,8 @@ def nuevo_truco(temas, hechos, juego=None, pagina="", idioma="es"):
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
             if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
             # 20-dic: la wiki de GTA mezcla juegos: un "truco de GTA 6" que habla de GTA V (Franklin, Michael, Trevor) no sirve
+            otro_j = fuentes_m.de_otro_juego(g, json.dumps(r, ensure_ascii=False) + " " + w[0] + " " + w[1])  # 30-dic: lo mismo con el texto entero de la wiki
+            if otro_j: print("Descartado: la fuente", otro_j, "-", c.get("truco")); continue
             if g == "Grand Theft Auto VI" and re.search(r"\b(GTA ?(V|5|Online)|Grand Theft Auto V\b|Franklin|Michael|Trevor|Los Santos)\b", json.dumps(r, ensure_ascii=False) + w[0]):
                 print("Descartado: la fuente habla de otro GTA, no de GTA 6:", c.get("truco")); continue
             fuentes = [f"Wiki de jugadores {p['wiki']} ({w[0]})"] + ([f"Guía de Steam \"{gs[0]}\" de {gs[1]}"] if gs else [])

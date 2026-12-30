@@ -36,6 +36,25 @@ def mismo_juego(a, b):
     return bool(a) and a == b
 
 
+_OTRO_GTA = re.compile(r"vice city stories|vercetti|shakedown|pole position|cayo perico|san andreas|los santos|liberty city|blaine county|omega|diamond casino|"
+                       r"\bgta ?(v|5|iv|4|iii|3|online|sa|vc)\b|grand theft auto (v|iv|iii|online|san andreas|vice city)\b|franklin|michael|trevor|niko bellic|carl johnson", re.I)
+_ES_GTA6 = re.compile(r"\bgta ?(vi|6)\b|grand theft auto vi\b|leonida|gellhorn|duval|lucia caminos|ambrosia|kalaga|grassrivers", re.I)
+_SAGA = re.compile(r"^(.*?[a-z])\s+(?:[0-9]+|[ivx]+)$")
+
+
+def de_otro_juego(juego, texto):
+    """30-dic: las wikis juntan toda la saga y salían trucos de Vice City (2002) y de GTA Online como si fueran de GTA 6.
+    Devuelve el motivo si el texto que confirma el truco es de otro juego de la saga ("" si sirve)."""
+    if mismo_juego(juego, "Grand Theft Auto VI"):
+        m = _OTRO_GTA.search(texto)
+        if m: return "habla de otro GTA (" + m.group(0) + ")"
+        return "" if _ES_GTA6.search(texto) else "no nombra GTA 6"
+    t = " " + re.sub(r"[^a-z0-9]+", " ", str(texto).lower()) + " "; g = nombre_juego(juego); s = _SAGA.match(g)
+    if not s or f" {g} " in t: return ""
+    otros = set(re.findall(r" " + re.escape(s.group(1)) + r" ([0-9]+|[ivx]+) ", t))
+    return "habla de " + s.group(1) + " " + sorted(otros)[0] if otros else ""
+
+
 def editora_de(juego):
     j = (juego or "").lower()
     return next((e for e in datos().get("editoras", []) if any(x in j for x in e.get("juegos", []))), None)
