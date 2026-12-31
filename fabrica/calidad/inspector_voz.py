@@ -29,12 +29,26 @@ def _perdonables(texto):
     p.update(re.findall(r"\d+", texto))
     return p
 
+_AR = str.maketrans({"ة": "ه", "ى": "ي", "ئ": "ي", "ؤ": "و", "ء": ""})
+def comparar_arabe(dicho, oido):
+    """30-dic: en árabe Whisper parte las palabras de otra forma y contar palabras rechazaba voces buenas (8 de 9 reels). Se
+    comparan las letras seguidas. Medido con 6 voces buenas (hasta 13,4 % y 4 letras seguidas distintas) y 6 dañadas a propósito,
+    con 3 s cortados o repetidos (desde 14,7 % y 13 letras seguidas)."""
+    a, b = "".join(_norm(dicho)).translate(_AR), "".join(_norm(oido)).translate(_AR); malas, P = 0, []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal": continue
+        malas += max(i2 - i1, j2 - j1); dif = (i2 - i1) - (j2 - j1)
+        if abs(dif) >= 7: P.append(("COMIDA", a[i1:i2]) if dif > 0 else ("REPETIDA", b[j1:j2]))
+    pct = malas / max(len(a), 1)
+    return pct <= 0.14 and not P, {"error_pct": round(pct * 100, 1), "problemas": P[:15], "oido": oido}
+
 def revisar(audio, texto_dicho, idioma="es", modelo="base"):
     global _MODELO
     from faster_whisper import WhisperModel
     if _MODELO is None: _MODELO = WhisperModel(modelo, device="cpu", compute_type="int8")
     segs, _ = _MODELO.transcribe(audio, language=idioma, beam_size=5, condition_on_previous_text=False)
     oido = " ".join(s.text for s in segs)
+    if idioma == "ar": return comparar_arabe(texto_dicho, oido)
     a, b = _norm(texto_dicho), _norm(oido)
     perd = _perdonables(texto_dicho)
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)

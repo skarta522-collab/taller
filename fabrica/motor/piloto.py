@@ -1140,6 +1140,14 @@ def uno(pagina="nivelpro"):
     if C.get("animado") and os.environ.get("RESPALDO_ANIMADO", "si") != "si":  # 30-dic: con clips del juego, no con ilustraciones quietas (no se publican)
         for x in ("animado", "experimento_fondo", "wan"): C.pop(x, None)
         json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("Cambio las ilustraciones quietas por clips del juego:", C["clave"])
+    try:  # 30-dic: guion para YouTube con la frase de venta de otra página: se limpia aquí y no se bota
+        if C.get("pagina") in ("secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es"):
+            import revisor_texto, rehacer_youtube
+            malos = revisor_texto.problemas(C["texto"], C.get("idioma") or "es", True)
+            if malos and all(m.startswith("venta en YouTube") for m in malos):
+                N, quedan = rehacer_youtube.rehacer(C)
+                if not quedan: N["clave"], N["voz"], N["voz_elegida"] = C["clave"], C.get("voz"), C.get("voz_elegida", True); C = N; json.dump(C, open(f, "w"), ensure_ascii=False, indent=1); print("Le quité la frase de venta a", C["clave"])
+    except Exception as e: print("No pude limpiar la venta:", str(e)[:80])  # noqa: BLE001
     CONTEO["armados"] += 1
     env_r = dict(os.environ)
     for intento in range(3):  # reintentar 2 veces si falla (internet, servicio de voz, video que no baja)

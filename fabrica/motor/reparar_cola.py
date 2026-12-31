@@ -22,6 +22,35 @@ def rehechos(b):
     return {os.path.basename(f).split(".")[0] for d in (H, COLA) for f in glob.glob(os.path.join(d, b + "_yt*"))}
 
 
+YT = {"secretosgamer", "gta6secrets", "gta6de", "gta6ar", "gta6es"}
+def revivir(minimo=8, tope=12):
+    """30-dic: más de 100 guiones buenos estaban apartados solo porque traían la frase de venta de Nivel Pro, y las tandas salían
+    en cero por falta de guion. Si a un canal le quedan pocos guiones que se puedan armar hoy, vuelven limpios (sin IA)."""
+    import piloto
+    ret = parecidos.retenidos(); hay = collections.Counter(); nuevos = []
+    en_cola = {os.path.basename(f)[:-5] for f in glob.glob(os.path.join(COLA, "*.json"))}
+    for f in glob.glob(os.path.join(COLA, "*.json")):
+        try: C = json.load(open(f))
+        except Exception: continue  # noqa: BLE001
+        if C.get("pagina") in YT and not piloto.espera_fondo(f) and not parecidos.ya_salio(C) and piloto.con_clips(f): hay[C["pagina"]] += 1
+    F = sorted(glob.glob(os.path.join(H, "*.texto_malo.json")), key=lambda f: ("truco" not in f and "_r_" not in f and "_m_" not in f, f))
+    for f in F:
+        if len(nuevos) >= tope: break
+        try: C = json.load(open(f)); N, malos = RY.rehacer(C)
+        except Exception: continue  # noqa: BLE001
+        k, pg = C.get("clave", ""), N.get("pagina"); b = parecidos.base_de(k)
+        if pg == "secretosgamer" and (fuentes.mismo_juego(C.get("juego"), "Grand Theft Auto VI") or hay["gta6es"] < hay[pg]) and hay["gta6es"] < minimo: pg = N["pagina"] = "gta6es"
+        if malos or pg not in YT or hay[pg] >= minimo or "noticia" in k or k in ret: continue
+        if parecidos.ya_salio(dict(N, clave=k)) or any(parecidos.base_de(x) == b for x in en_cola): continue
+        if glob.glob(os.path.join(H, N["clave"] + "*")): continue   # ya se intentó una vez: no se repite
+        if fuentes.mismo_juego(C.get("juego"), "Grand Theft Auto VI") and C.get("tipo") == "truco" and fuentes._OTRO_GTA.search(C.get("texto", "")): continue
+        if not piloto.con_clips(N) or parecidos.guion_parecido(N): continue
+        N["motivo"] = "30-dic: solo tenía la frase de venta; vuelve limpio"
+        json.dump(N, open(os.path.join(COLA, N["clave"] + ".json"), "w"), ensure_ascii=False, indent=1)
+        en_cola.add(N["clave"]); hay[pg] += 1; nuevos.append(N["clave"])
+    print("GUIONES listos por canal", dict(hay), "| REVIVIDOS", len(nuevos)); return nuevos
+
+
 def main(lista, salida):
     L = json.load(open(lista))
     por_canal = collections.Counter(x["ruta"] for x in L["lista"])
@@ -50,6 +79,8 @@ def main(lista, salida):
         Y = parecidos.salidos(R) | {(parecidos.base_de(x["clave"]), parecidos.grupo_de(x["ruta"])) for x in L["lista"]}
         json.dump(sorted(map(list, Y)), open(os.path.join(RAIZ, "temas", "ya_salieron.json"), "w"), ensure_ascii=False, indent=0)
     except Exception as e: print("Sin lista de lo que ya salió:", str(e)[:80])  # noqa: BLE001
+    try: revivir()
+    except Exception as e: print("No pude revivir guiones:", type(e).__name__, str(e)[:80])  # noqa: BLE001
     hoy = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 5 * 3600)); dia = collections.Counter()
     for f in glob.glob(os.path.join(RAIZ, "temas", "conteo_armado", hoy + "_*.json")):  # 23-dic: número diario
         try: dia.update({k: v for k, v in json.load(open(f)).items() if isinstance(v, int) and k != "ts"})
