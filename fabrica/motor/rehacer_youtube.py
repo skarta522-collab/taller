@@ -29,6 +29,7 @@ def rehacer(C):
     idioma = C.get("idioma") or "es"
     voz, pagina, palabra, cierre = CIERRE[idioma]
     texto = " ".join(f for f in frases(C["texto"]) if not QUITAR.search(f))
+    if idioma != "es": texto = re.sub(r"\s*[^.!?]*\b(Subscribe|Abonniere\w*)\b[^.!?]*(Secretos Gamer|Gamer Secrets)[^.!?]*[.!?]", "", texto).strip()  # 30-dic: decía dos cierres seguidos, uno con el nombre de otro canal
     if voz not in texto: texto += " " + voz  # 23-dic: el árabe ya trae su cierre: no se repite
     N = dict(C)
     N.update({"clave": C["clave"] + "_yt", "texto": texto, "pagina": pagina, "cierre": cierre, "palabra_cierre": palabra,
