@@ -151,11 +151,24 @@ def recoger(E):
 
 def post(url, datos=None, cabeceras=None, cuerpo=None):
     if datos is not None: cuerpo = urllib.parse.urlencode(datos).encode()
+    import time
+    est = globals().get("E") or {}   # 1-ene: si Facebook limita la cuenta, la fábrica se queda quieta 3 días; insistir puede empeorarlo
+    if est.get("facebook_pausa", 0) > time.time(): raise SystemExit("Facebook en pausa hasta " + fecha(est["facebook_pausa"]) + ": limitó la cuenta; no insisto")
     req = urllib.request.Request(url, cuerpo, cabeceras or {}, method="POST")
     try:
         return json.load(urllib.request.urlopen(req, timeout=300))
     except urllib.error.HTTPError as e:
-        raise SystemExit(f"Facebook respondió {e.code}: {e.read().decode()[:400]}")
+        t = e.read().decode()
+        if limitada(t) and "access_token" in str(datos or "") + str(cabeceras or ""):
+            est["facebook_pausa"] = time.time() + 3 * 86400; print("FACEBOOK LIMITÓ LA CUENTA: paro 3 días. Lo pendiente queda en cola.")
+            avisar("Facebook limitó tu cuenta unos días", "La fábrica dejó de publicar 3 días para no empeorarlo. Entra a Facebook y mira si te pide algo. Lo pendiente queda guardado y sigue solo después.")
+        raise SystemExit(f"Facebook respondió {e.code}: {t[:400]}")
+
+def limitada(t):
+    """¿Facebook dice que la cuenta está limitada o bloqueada un tiempo? (código 368 o su mensaje)"""
+    try: m = json.loads(t).get("error", {})
+    except Exception: m = {"message": t}  # noqa: BLE001
+    return m.get("code") == 368 or any(x in str(m.get("message", "")).lower() for x in ("acceso limitado", "limited access", "temporarily blocked", "bloqueada temporalmente"))
 
 BUSCAR = {"nivelpro": ["nivel pro", "game pass colombia", "gamepass colombia"], "gamepassbogota": ["game pass bogota", "gamepass bogota", "bogota"], "kratox": ["kratox"], "gpultimate": ["colombia game pass ultimate", "game pass ultimate"], "errocode": ["errocode"], "nexseller": ["nexseller"], "mitienda": ["mi tienda digital", "mi tiendita digital", "mitienditadigital", "mitienda"]}
 WA_LINK = {"gamepassbogota": "573224713455", "nivelpro": "573202799422", "kratox": "573202799422"}  # Kratox usa el 320 (su sí 17-dic 2:40 pm)  # los dos vistos en el botón de cada página
@@ -566,6 +579,7 @@ def publicar(E):
     for k in pend:
         pag = pagina_de(k)
         if pag not in FB: print("El token no maneja la página", NOMBRES.get(pag, pag), "- queda esperando:", k); continue
+        if len(resumen) >= 4: print("Ya programé 4 en esta vuelta; el resto en la próxima, para no subir todo de golpe"); break
         t = programar(k, pag, 0)
         if not t: continue
         E["aprobados"].remove(k); resumen.append(f"{NOMBRES.get(pag, pag)}: {fecha(t)}")
