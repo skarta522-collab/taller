@@ -152,7 +152,7 @@ def recoger(E):
 def post(url, datos=None, cabeceras=None, cuerpo=None):
     if datos is not None: cuerpo = urllib.parse.urlencode(datos).encode()
     import time
-    est = globals().get("E") or {}   # 1-ene: si Facebook limita la cuenta, la fábrica se queda quieta 3 días; insistir puede empeorarlo
+    est = globals().get("E", {})   # 1-ene: si Facebook limita la cuenta, la fábrica se queda quieta 3 días; insistir puede empeorarlo
     if est.get("facebook_pausa", 0) > time.time(): raise SystemExit("Facebook en pausa hasta " + fecha(est["facebook_pausa"]) + ": limitó la cuenta; no insisto")
     req = urllib.request.Request(url, cuerpo, cabeceras or {}, method="POST")
     try:
