@@ -262,7 +262,7 @@ PRENSA = re.compile(r"EUROGAMER|\bIGN\b|GAMESPOT|PC ?GAMER|POLYGON|GAME ?INFORME
                     r"COMING SOON|OUT NOW|\bWWW\.|\.COM\b|©|®|™|ALL RIGHTS RESERVED|“|”", re.I)
 
 
-ESPANOL = re.compile(r"\b(los|las|con|tus|una|del|para|que|nuevos?|nuevas?|este|esta|todos|todas|más|trucos?|juego|gráficos|pantalla|mejor|también|como|dinero|aquel|consigues?|ciudad|noche|vida|muerte|nadie|siempre|puedes?|tienes?)\b", re.I)
+ESPANOL = re.compile(r"\b(los|las|con|tus|una|del|para|que|nuevos?|nuevas?|este|esta|todos|todas|más|trucos?|juego|gráficos|pantalla|mejor|también|como|dinero|aquel|consigues?|ciudad|noche|vida|muerte|nadie|siempre|puedes?|tienes?|juega|venta|disponible|reserva)\b", re.I)
 
 
 def _cartel(f, t, otro_idioma=False):
