@@ -213,6 +213,8 @@ def rutas_yt(E, R, futuro):
     """19-dic: un Short por canal y por corrida. Cada canal recibe solo lo suyo:
     Secretos de GTA 6 = trucos de GTA 6 en español; Secretos Gamer = todos los juegos en español;
     GTA 6 Secrets / Geheimnisse / árabe = solo los reels hechos en ese idioma (página del reel)."""
+    if os.environ.get("YOUTUBE_POR_BUFFER") != "si":  # 1-ene: el plan gratis de Buffer ya no publica solo en YouTube; va por la subida directa (youtube-largos.yml)
+        print("YouTube por Buffer apagado: los Shorts van por la subida directa."); return
     publ = E.get("publicados", {})
     def pag(k):
         f = os.path.join(V, k + "_pagina.txt"); return open(f).read().strip() if os.path.exists(f) else "nivelpro"

@@ -22,6 +22,27 @@ def leer(f, defecto=""):
     f = os.path.join(CARP, f)
     return open(f).read().strip() if os.path.exists(f) else defecto
 
+def pausa_fb():
+    """1-ene: si Facebook está en pausa (publicar.py la anota en aprobados.json), devuelve hasta cuándo; si no, vacío."""
+    import time
+    try: t = float(json.loads(leer("aprobados.json", "{}")).get("facebook_pausa") or 0)
+    except Exception: return ""  # noqa: BLE001
+    if t <= time.time(): return ""
+    z = time.gmtime(t - 5 * 3600)
+    return ("lun mar mié jue vie sáb dom".split()[z.tm_wday] + f" {z.tm_mday}-" + "ene feb mar abr may jun jul ago sep oct nov dic".split()[z.tm_mon - 1]
+            + " a las " + time.strftime("%I:%M ", z).lstrip("0") + ("am" if z.tm_hour < 12 else "pm"))
+
+def verdad(texto, n, pausa):
+    """El aviso dice a dónde va el reel de verdad: los de YouTube no van a Facebook, y en pausa nada sale en el siguiente horario."""
+    import re
+    if n.startswith("YouTube"):
+        texto = re.sub(r"\n\nFacebook YouTube[^\n]*", lambda m: f"\n\n{n}: pasó la revisión y queda listo para la próxima subida a YouTube. No va a Facebook.", texto)
+        return texto.replace("se publica sola en su horario", "queda aprobado para esa subida")
+    if pausa:
+        texto = re.sub(r"en el siguiente horario libre \([^)]*\)", f"cuando termine la pausa de Facebook ({pausa}); mientras tanto queda guardado", texto)
+        texto = texto.replace("se publica sola en su horario", "queda aprobado y sale después de la pausa")
+    return texto
+
 for k in CLAVES:
     n = NOMBRES.get(leer(k + "_pagina.txt", "nivelpro"), "Nivel Pro")
     video = next((os.path.join(CARP, k + s) for s in ("_liviano.mp4", ".mp4", "_vista.mp4") if os.path.exists(os.path.join(CARP, k + s))), "")
@@ -45,6 +66,7 @@ for k in CLAVES:
         acciones = [{"action": "http", "label": "Rechazar", "url": f"https://ntfy.sh/{TEMA}-no", "method": "POST", "body": f"{k} {ficha}", "clear": True},
                     {"action": "http", "label": "Publicar", "url": f"https://ntfy.sh/{TEMA}-ok", "method": "POST", "body": f"{k} {ficha}", "clear": True}]
         ntfy_simple("auto", f"{k} {ficha}", f"{TEMA}-auto")  # empieza a contar las 2 horas (lo lee publicar.py)
+    texto = verdad(texto, n, pausa_fb())
     # Un solo aviso con el VIDEO adjunto + el botón Aprobar, para verlo antes de decidir (el adjunto dura ~3 h en ntfy).
     ok = False
     vista = f"/tmp/{k}_vista.mp4"  # copia chica (~2 MB) para el celular: ntfy rechaza (413) cuando se pasa del cupo de adjuntos
