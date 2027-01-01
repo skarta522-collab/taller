@@ -80,6 +80,9 @@ def bajar_video(url, destino):
         sys.exit("No hay pedacitos de " + url[9:])
     if url.startswith("rama:"):  # 18-dic: clip propio de Xbox guardado en una rama privada (rama:clips-xbox/archivo.mp4)
         rama, ruta = url[5:].split("/", 1)
+        sys.path.insert(0, os.path.join(RAIZ, "motor")); import candado
+        try: candado.de_rama(rama, ruta, destino); return  # 1-ene: por la API, sin git (un candado viejo frenaba todos los clips propios)
+        except Exception as e: print("La API no dio el clip propio, pruebo con git:", str(e)[:60]); candado.libre()  # noqa: BLE001
         subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", rama], cwd=RAIZ, check=True)
         with open(destino, "wb") as o: subprocess.run(["git", "show", "FETCH_HEAD:" + ruta], cwd=RAIZ, stdout=o, check=True)
         return
@@ -88,6 +91,10 @@ def bajar_video(url, destino):
     if url.lower().split("?")[0].endswith((".mp4", ".mov", ".webm")):
         urllib.request.urlretrieve(url, destino); return
     # enlaces de X / TikTok / otras redes: yt-dlp, sin cuentas ni cookies
+    if ".m3u8" in url.lower():  # 1-ene: yt-dlp no arma las listas de la tienda Xbox ("Initialization fragment..."): primero ffmpeg
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", url, "-t", "600", "-c", "copy", destino], capture_output=True, timeout=600)
+        if r.returncode == 0 and os.path.exists(destino) and os.path.getsize(destino) > 200000: return
+        if os.path.exists(destino): os.remove(destino)
     run(["yt-dlp", "-q", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", destino, url])
 
 async def voz(texto, nombre, salida, palabras):

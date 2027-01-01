@@ -39,7 +39,7 @@ jobs:
         with: { repository: skarta522-collab/fabrica-reels, token: "${{ secrets.FABRICA_LLAVE }}", path: f }
       - name: Herramientas gratis
         run: |
-          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg tesseract-ocr > /dev/null 2>&1
           pip install -q yt-dlp edge-tts pillow numpy > /dev/null 2>&1
           cp codigo/fabrica/motor/*.py f/motor/
       - name: Bajar, cortar y etiquetar (aquí solo sale un resumen)

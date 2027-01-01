@@ -1077,6 +1077,8 @@ def _tomar_para(pagina, x):
     return x
 
 def uno(pagina="nivelpro"):
+    try: import candado; candado.libre()  # 1-ene: un candado viejo de git dejaba la tanda sin clips ni datos
+    except Exception: pass  # noqa: BLE001
     try: import despensa_clips; despensa_clips._US.clear()  # 28-dic: el reel anterior ya gastó clips: se cuentan otra vez
     except Exception: pass  # noqa: BLE001
     pendientes = [x for x in sorted(glob.glob(os.path.join(COLA, "*.json"))) if not espera_fondo(x) and not os.path.basename(x).startswith(FORMATOS_PROHIBIDOS) and con_clips(x)]

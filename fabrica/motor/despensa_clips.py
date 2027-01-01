@@ -182,6 +182,34 @@ def etiquetar(clips, juego, titulo):
         c["ia"] = bool(e)
 
 
+# ---------------------------------------------------------------- examen: ¿este pedacito pasaría el control del reel?
+MOMENTOS = (0.7, 1.9, 3.1, 4.3)
+
+
+def examinar(f):
+    """1-ene: las mismas preguntas de fondos.elegir, pero al guardar: ¿se ve claro?, ¿tiene letras encima? Y guarda su huella,
+    para no contar como libre una toma que ya salió (el mismo tráiler está en varias tiendas)."""
+    import fondos
+    luz = [fondos._luz(f, t) for t in MOMENTOS]
+    if sum(1 for x in luz if x < 24) >= 2: return {"apto": False, "motivo": "oscuro"}
+    if fondos._cartel(f, 1.9) and fondos._cartel(f, 4.3): return {"apto": False, "motivo": "letras"}
+    return {"apto": True, "h": [fondos.huella(f, t) for t in MOMENTOS]}
+
+
+def repasar(I, minutos=18):
+    """Examina de a poco lo guardado antes del 1-ene (no tenía examen). Devuelve cuántos no servían."""
+    t0, n, malos = time.time(), 0, 0
+    for x in [x for x in I if "apto" not in x]:
+        if time.time() - t0 > minutos * 60: break
+        f = os.path.join(TRAB, "rep_" + x["id"] + ".mp4")
+        try: bajar_pedacito(x, f); x.update(examinar(f)); n += 1; malos += not x["apto"]
+        except Exception as e: print("No pude repasar un pedacito:", str(e)[:80])  # noqa: BLE001
+        for g in (f, f + ".src.mp4"):
+            if os.path.exists(g): os.remove(g)
+    print(f"DESPENSA repaso: {n} examinados, {malos} no servían, faltan {sum(1 for x in I if 'apto' not in x)}")
+    return malos
+
+
 # ---------------------------------------------------------------- cortar
 def dur(f):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]))
@@ -238,8 +266,8 @@ def pedidos():
 
 def clips_xbox():
     try:
-        subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, check=True, timeout=120)
-        return json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=RAIZ, capture_output=True, text=True).stdout or "[]")
+        import candado
+        return json.loads(candado.de_rama("clips-xbox", "clips.json") or "[]")
     except Exception: return []  # noqa: BLE001
 
 
@@ -333,7 +361,7 @@ def bajar(u, f):
     if m:  # 23-dic: archive.org: solo un tramo de 10 min, sin bajar el archivo entero
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", m.group(1), "-i", u[:m.start()], "-t", "600", "-c", "copy", f], check=True, timeout=900)
         return
-    if u.startswith("rama:") or u.lower().split("?")[0].endswith((".mp4", ".mov", ".webm")):
+    if u.startswith("rama:") or u.lower().split("?")[0].endswith((".mp4", ".mov", ".webm", ".m3u8")):
         hacer_reel.bajar_video(u, f); return
     subprocess.run(["yt-dlp", "-q", "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4",
                     "--download-sections", "*0-600", "-o", f, u], check=True, timeout=900)
@@ -360,7 +388,7 @@ def trabajar(grupo):
     assets = archivos()
     quitar = [x for x in I if x["id"] in U and ahora - U[x["id"]] > VIEJO_DIAS * 86400]
     peso = sum(assets.get(x["id"] + ".mp4", {}).get("size", 0) for x in I) / 1e6
-    resto = sorted([x for x in I if x not in quitar], key=lambda x: x.get("creado", 0))
+    resto = sorted([x for x in I if x not in quitar], key=lambda x: (x.get("apto") is not False, x.get("creado", 0)))  # primero sale lo que no sirve
     while resto and peso > TOPE_MB[grupo] * 0.9:
         x = resto.pop(0); quitar.append(x); peso -= assets.get(x["id"] + ".mp4", {}).get("size", 0) / 1e6
     for x in quitar:
@@ -369,13 +397,19 @@ def trabajar(grupo):
             try: api(a["url"], "DELETE")
             except Exception: pass  # noqa: BLE001
     I = [x for x in I if x not in quitar]
-    libres = [x for x in I if x["id"] not in U]
+    if grupo != "relleno":
+        repasar(I)
+        try: guardar_indice(R, grupo, I)
+        except Exception as e: print("Índice no guardado tras el repaso:", str(e)[:60])  # noqa: BLE001
+    libres = [x for x in I if x["id"] not in U and x.get("apto") is not False]
     # 28-dic: "llena" con clips de juegos que nadie pide dejaba a la fábrica sin material. Se mira juego por juego.
     import fuentes as _fu
     es_gta = lambda j: _fu.mismo_juego(j, GTA)
     try: quiero = {j: min(n, 90) for j, n in pedidos().items() if es_gta(j) == (grupo == "gta6")} if grupo != "relleno" else {}
     except Exception as e: quiero = {}; print("Pedidos no disponibles:", str(e)[:80])  # noqa: BLE001
-    hay = lambda j, extra=(): sum(1 for x in libres + list(extra) if _fu.mismo_juego(x.get("juego"), j))
+    _l = lambda j: sum(1 for x in candidatos(libres, j, "es", True))  # los que de verdad pasarían el control
+    _base = {j: _l(j) for j in quiero}
+    hay = lambda j, extra=(): _base.get(j, 0) + sum(1 for x in extra if x.get("apto") is not False and _fu.mismo_juego(x.get("juego"), j))
     faltan = {j: n for j, n in quiero.items() if hay(j) < n}
     print("DESPENSA", grupo, "juegos de la cola sin clips suficientes:", len(faltan), "de", len(quiero))
     print(f"DESPENSA {grupo}: {len(I)} pedacitos ({len(libres)} sin usar); borré {len(quitar)}; ~{round(peso)} MB")
@@ -415,6 +449,10 @@ def trabajar(grupo):
         except Exception as e: print("No pude cortar:", str(e)[:80]); continue  # noqa: BLE001
         P = [p for p in P if propio or os.path.getsize(p["archivo"]) < 15e6]
         if not propio: destino = release_libre()
+        for p in P: p.update(examinar(p["archivo"]))
+        for p in [p for p in P if not p["apto"]]:  # queda anotado sin archivo: así no se vuelve a bajar ese pedazo
+            nuevos.append({"id": p["id"], "grupo": grupo, "juego": juego, "fuente": u, "a": p["a"], "b": p["b"], "apto": False, "motivo": p["motivo"], "creado": int(time.time())})
+        P = [p for p in P if p["apto"]]
         for i in range(0, len(P), 8): etiquetar(P[i:i + 8], juego, titulo)
         for p in P:
             if not p.get("sirve", True): continue
@@ -423,7 +461,7 @@ def trabajar(grupo):
                 except Exception as e: print("No subí un pedacito:", str(e)[:80]); continue  # noqa: BLE001
             nuevos.append({"id": p["id"], "grupo": grupo, "juego": juego, "fuente": u, "a": p["a"], "b": p["b"], "propio": propio,
                            "credito": cred, "titulo": titulo[:100], "etiquetas": p.get("etiquetas", {}), "palabras": p.get("palabras", []),
-                           "ia": p.get("ia", False), "creado": int(time.time()), **({"no_venta": True} if no_venta else {})})
+                           "ia": p.get("ia", False), "apto": True, "h": p.get("h", []), "creado": int(time.time()), **({"no_venta": True} if no_venta else {})})
         try: os.remove(f)
         except Exception: pass  # noqa: BLE001
         hechas += 1; por_juego[juego] = por_juego.get(juego, 0) + 1
@@ -463,14 +501,39 @@ def usados_en(idioma="es", youtube=True):
 _US = {}
 
 
+def huellas_en(idioma="es", youtube=True):
+    """Huellas de imagen de lo ya usado, con la misma cuenta del control."""
+    import parecidos
+    k = ("h", idioma if youtube else "fb")
+    if k not in _US:
+        H = set(); d = os.path.join(RAIZ, "temas", "fondos_usados")
+        for n in os.listdir(d) if os.path.isdir(d) else []:
+            try: L = json.load(open(os.path.join(d, n)))
+            except Exception: continue  # noqa: BLE001
+            for r in L:
+                lg = r.get("juego", "").split("|")[1] if "|" in r.get("juego", "") else parecidos.idioma_de(r.get("clave", ""))
+                if not youtube or lg == idioma: H.update(h for h in r.get("h", []) if h is not None)
+        _US[k] = H
+    return _US[k]
+
+
+def _ya_visto(x, H, quien):
+    k = ("v", quien, x["id"])
+    if k not in _US:
+        h = [v for v in x["h"] if v is not None]
+        _US[k] = bool(h) and sum(1 for v in h if any((v ^ u).bit_count() <= 6 for u in H)) * 2 >= len(h)
+    return _US[k]
+
+
 def candidatos(I, juego, idioma="es", youtube=True, pagina=""):
     """Pedacitos del MISMO juego que ese canal puede usar: sin usar en su idioma y permitidos en su página."""
     import fuentes
-    U = usados_en(idioma, youtube)
+    U = usados_en(idioma, youtube); H = huellas_en(idioma, youtube)
     vende = pagina in fuentes.datos().get("paginas_que_venden", [])
     out = []
     for x in I:
-        if x["id"] in U or not fuentes.mismo_juego(x.get("juego"), juego): continue
+        if x.get("apto") is False or x["id"] in U or not fuentes.mismo_juego(x.get("juego"), juego): continue
+        if x.get("h") and _ya_visto(x, H, (idioma if youtube else "fb")): continue  # la misma toma, bajada de otra tienda
         if vende and (x.get("no_venta") or (not str(x.get("credito", "")).startswith("Tráiler") and not fuentes.puede_en_pagina(x.get("juego"), pagina))): continue
         out.append(x)
     return out

@@ -159,8 +159,8 @@ def traer_fuentes(C, principal, bajar):
     propios = []
     if juego and os.environ.get("FONDOS_CLIPS", "si") == "si":  # 20-dic: sus clips propios de CUALQUIER juego, primero
         try:
-            subprocess.run(["git", "fetch", "-q", "--depth", "1", "origin", "clips-xbox"], cwd=RAIZ, check=True, timeout=120)
-            idx = json.loads(subprocess.run(["git", "show", "FETCH_HEAD:clips.json"], cwd=RAIZ, capture_output=True, text=True).stdout or "[]")
+            import candado
+            idx = json.loads(candado.de_rama("clips-xbox", "clips.json") or "[]")
             import fuentes
             propios = ["rama:clips-xbox/" + c["archivo"] for c in idx if fuentes.mismo_juego(c.get("juego"), juego)]  # 28-dic: el mismo juego, no uno parecido
         except Exception as e: print("Fondos: sin clips propios:", str(e)[:80])  # noqa: BLE001
