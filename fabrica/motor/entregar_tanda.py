@@ -131,7 +131,7 @@ def main():
             if e and not grave: x.setdefault("aviso", []).append(e); e = ""
             if o: x.setdefault("aviso", []).append(f"tramo casi negro corto hacia el segundo {o[0]}"); o = []
         if o: e = (e + "; " if e else "") + f"tramo casi negro hacia el segundo {o[0]}"
-        if not e and x["ruta"] in ("yt_gta6secrets", "yt_gta6de", "yt_gta6ar"): e = letras_espanol(f)
+        if not e and not x.get("letras_vistas") and x["ruta"] in ("yt_gta6secrets", "yt_gta6de", "yt_gta6ar"): e = letras_espanol(f)
         if not e and os.environ.get("REVISION") != "flexible":  # 1-ene: la subida diaria pasa también la revisión de voz, volumen y subtítulos
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from revisar_reel import revisar
             lee = lambda s: open(os.path.join(V, x["clave"] + s), encoding="utf-8").read().strip() if os.path.exists(os.path.join(V, x["clave"] + s)) else ""
