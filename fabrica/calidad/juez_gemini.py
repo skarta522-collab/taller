@@ -13,7 +13,7 @@ Califica de 1 a 10 con estas reglas del dueño:
 1. Gancho fuerte en los primeros 3 segundos (pregunta o frase que da curiosidad, por ejemplo "¿Qué pasaría si…?", "¿Ya encontraste…?").
 2. Voz narradora clara: se entiende bien por encima de la música.
 3. Si es un truco o secreto: muestra el apoyo visual que el truco necesite (mapa con el lugar marcado, el momento exacto, la ubicación, el estado, el botón o el objeto). El mapa NO es obligatorio: solo cuenta que el apoyo sirva para repetir el truco.
-4. Dice "Guarda este video" al principio.
+4. En los trucos, la primera pista concreta (un lugar, un objeto, un personaje o una condición con su nombre) se oye antes del segundo 5, y "Guarda este video" va después de esa pista, no antes. La respuesta completa sigue al final. En las historias esto no cuenta: pon true.
 5. Letras palabra por palabra que se leen bien y no quedan tapadas por los botones ni la descripción de TikTok (abajo y a la derecha).
 6. Cortes al ritmo de la música, sin pantallas negras ni silencios raros; mejor si usa cinemáticas o gameplay vistoso.
 7. Cierra invitando a escribir al WhatsApp.

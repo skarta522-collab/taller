@@ -360,7 +360,8 @@ def lo_que_funciona():
         md = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.md"], capture_output=True, text=True).stdout
         js = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/lo_que_funciona.json"], capture_output=True, text=True).stdout
         yt = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/youtube.md"], capture_output=True, text=True).stdout  # 28-dic: hoja semanal de YouTube
-        return (md.strip() + ("\n\n" + yt.strip() if yt.strip() else "")).strip(), (json.loads(js) if js.strip() else {})
+        aj = subprocess.run(["git", "-C", RAIZ, "show", "FETCH_HEAD:medidor/tecnicas.md"], capture_output=True, text=True).stdout  # ojo nocturno: solo números y nombres de una lista cerrada
+        return "\n\n".join(x.strip() for x in (md, yt, aj) if x.strip()), (json.loads(js) if js.strip() else {})
     except Exception as e:  # noqa: BLE001
         print("Sin datos del medidor:", str(e)[:120]); return "", {}
 
@@ -888,9 +889,14 @@ def guion_desde_tema(pagina="nivelpro"):
                 if not w: print("Sin datos en la wiki para", t["clave"], "- espera."); continue
                 t["notas"] = w[1][:2500] + f" (Fuente: wiki de jugadores {sc.get('wiki', 'gta.fandom.com')}, {w[0]}.)"
                 t["credito"] = t.get("credito") or "la wiki de jugadores de GTA"
+        tec = ""  # una sola técnica nueva por guion de truco de YouTube, anotada en "tecnica" (motor/tecnicas.py)
+        if t.get("tipo") == "truco" and pagina in YT_ESCRIBE and not exp and not t.get("serie_cap"):
+            try: import tecnicas; tec = tecnicas.elegir(RAIZ, COLA, HECHOS, RESERVA); print("TÉCNICA:", tec or "ninguna")
+            except Exception as e: print("Sin técnica:", str(e)[:80])  # noqa: BLE001
         for intento in range(3):
             reglas = (REGLAS_HISTORIA if t.get("tipo") == "historia" else REGLAS).replace(CIERRE_VOZ, P["voz_cierre"])
             reglas = reglas.replace("QUE_GUARDAR", t.get("guarda", "este truco")).replace("GANCHOS_RECIENTES", ganchos_recientes()).replace("METODO", METODO)
+            if tec: reglas += tecnicas.receta(tec)
             if t.get("serie_cap"):
                 sc = t["serie_cap"]
                 reglas += (f"\n- SERIE: este es el CAPÍTULO {sc['n']} de {sc['total']} de la serie \"{sc['serie']}\". La primera frase sigue siendo la escena rara;"
@@ -935,6 +941,7 @@ def guion_desde_tema(pagina="nivelpro"):
         if t.get("imagenes"): C["imagenes"] = t["imagenes"]
         if escenas: C["escenas"] = escenas
         if t.get("momentos"): C["momentos"] = t["momentos"]
+        if tec: C["tecnica"] = tec
         if exp:
             C["experimento"] = exp
             if exp == "musica_suspenso": C["musica"] = "suspenso"
@@ -1076,6 +1083,13 @@ def _tomar_para(pagina, x):
     if C.get("pagina") != pagina: C["pagina_original"] = C.get("pagina"); C["pagina"] = pagina; json.dump(C, open(x, "w"), ensure_ascii=False, indent=1)
     return x
 
+def pista_temprana(f, pagina):
+    """Prueba de 10 trucos de YouTube: la primera pista suena entre los segundos 3 y 5 y "Guarda este video" va después. Sin IA."""
+    import tecnicas
+    C = json.load(open(f))
+    if not tecnicas.toca_pista(C, pagina, COLA, HECHOS, RESERVA): return
+    json.dump(tecnicas.poner_pista(C), open(f, "w"), ensure_ascii=False, indent=1); print("PISTA TEMPRANA en", C.get("clave"))
+
 def uno(pagina="nivelpro"):
     try: import candado; candado.libre()  # 1-ene: un candado viejo de git dejaba la tanda sin clips ni datos
     except Exception: pass  # noqa: BLE001
@@ -1128,6 +1142,8 @@ def uno(pagina="nivelpro"):
         f = _tomar_para(pagina, otros[0])
     try: poner_meta(f); serie_y_comentario(f)
     except Exception as e: print("Meta o serie no puesta:", str(e)[:80])  # noqa: BLE001
+    try: pista_temprana(f, pagina)
+    except Exception as e: print("Pista no puesta:", type(e).__name__, str(e)[:80])  # noqa: BLE001
     C = json.load(open(f))
     try:  # 23-dic: revisar ANTES de armar: un tema o gancho casi igual a otro del mismo idioma no se arma (se aparta, no se bota)
         sys.path.insert(0, os.path.join(RAIZ, "motor")); import parecidos

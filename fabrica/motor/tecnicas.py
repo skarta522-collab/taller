@@ -37,11 +37,7 @@ LISTA = {
 MIN_VIDEOS = 5          # una vez es casualidad: con 5 videos o más se prueba
 TOPE_PISTA = int(os.environ.get("TOPE_PISTA_S3", "10"))   # primera pista entre los segundos 3 y 5 en los próximos 10
 PISTA = "pista_s3"
-VIEJA = re.compile(r'- En la segunda o tercera frase di: "Guarda este video para que no pierdas QUE_GUARDAR\."[^\n]*')
-NUEVA = ('- PRIMERA PISTA ENTRE LOS SEGUNDOS 3 Y 5 (regla que manda sobre las demás): el gancho tiene de 6 a 10 palabras. La SEGUNDA frase, de 5 a 12\n'
-         '  palabras, da la primera pista REAL y concreta del truco, sacada de las notas: un lugar, un objeto, un personaje, una hora o una condición\n'
-         '  con su nombre. Nada de "hay un secreto" ni "pocos lo saben". Es solo la primera pista: la respuesta completa sigue al final.\n'
-         '- La TERCERA frase es exactamente: "Guarda este video para que no pierdas QUE_GUARDAR." Nunca la digas antes de la primera pista.')
+YOUTUBE = ("secretosgamer", "gta6es", "gta6secrets", "gta6de", "gta6ar")
 
 
 def _guiones(*carpetas):
@@ -55,13 +51,11 @@ def _guiones(*carpetas):
 
 
 def elegir(raiz, *carpetas):
-    """La técnica que le toca al próximo guion de truco de YouTube, o "" si ninguna. Primero los 10 de la pista temprana;
-    después rota, de la menos usada a la más usada, las que Gemini vio en 5 o más Shorts exitosos (medidor/tecnicas.json)."""
-    usadas = {}
-    for C in _guiones(*carpetas):
-        if C.get("tecnica") and not C.get("origen"): usadas[C["tecnica"]] = usadas.get(C["tecnica"], 0) + 1   # las traducciones no cuentan aparte
-    if usadas.get(PISTA, 0) < TOPE_PISTA: return PISTA
-    if os.environ.get("TECNICAS", "si") != "si": return ""
+    """La técnica que le toca al próximo guion NUEVO de truco de YouTube, o "" si ninguna. Mientras falten guiones de la prueba de
+    la pista temprana (esa se pone al armar, con poner_pista), ninguna: un solo cambio por guion. Después rota, de la menos usada
+    a la más usada, las que Gemini vio en 5 o más Shorts exitosos (medidor/tecnicas.json)."""
+    usadas = contar(*carpetas)
+    if usadas.get(PISTA, 0) < TOPE_PISTA or os.environ.get("TECNICAS", "si") != "si": return ""
     try:
         subprocess.run(["git", "-C", raiz, "fetch", "-q", "--depth", "1", "origin", "datos-medidor"], check=True, capture_output=True, timeout=60)
         leer = lambda f: json.loads(subprocess.run(["git", "-C", raiz, "show", "FETCH_HEAD:medidor/" + f], capture_output=True, text=True).stdout or "{}")
@@ -73,24 +67,76 @@ def elegir(raiz, *carpetas):
     return min(L, key=lambda k: (usadas.get(k, 0), L.index(k))) if L else ""
 
 
-def poner(reglas, tecnica):
-    """Reglas del guion con la técnica puesta. Si no se puede poner, las devuelve iguales."""
-    if tecnica == PISTA: return VIEJA.sub(lambda m: NUEVA, reglas, count=1)
-    if tecnica in LISTA and LISTA[tecnica][1]: return reglas + "\n\nTÉCNICA DE ESTE GUION (una sola; si choca con una regla de arriba, manda la regla): " + LISTA[tecnica][1]
-    return reglas
+def contar(*carpetas):
+    n = {}
+    for C in _guiones(*carpetas):
+        if C.get("tecnica"): n[C["tecnica"]] = n.get(C["tecnica"], 0) + 1
+    return n
 
 
-def problema(texto, tecnica):
-    """"" si el guion cumple la pista temprana, o qué falla. A 2,6 palabras por segundo, 6 a 13 palabras de gancho son de 3 a 5 segundos."""
-    if tecnica != PISTA: return ""
-    F = [len(re.findall(r"\w+", f)) for f in re.split(r"(?<=[.!?…])\s+", texto.strip())]
-    T = re.split(r"(?<=[.!?…])\s+", texto.strip())
-    i = next((n for n, f in enumerate(T) if f.lstrip("¡¿ ").startswith("Guarda")), None)
-    if i is None: return "falta «Guarda este video»"
-    if i < 2: return "«Guarda este video» sale antes de la primera pista"
-    if i > 3: return "«Guarda este video» sale tarde"
-    if not 6 <= F[0] <= 13: return f"el gancho tiene {F[0]} palabras y la pista no cae entre los segundos 3 y 5"
-    if sum(F[1:i]) > 16: return "la primera pista es muy larga"
-    pista = " ".join(T[1:i])
-    if re.search(r"(hay un secreto|pocos (lo )?saben|casi nadie|no te imaginas|algo que no)", pista, re.I): return "la primera pista no dice nada concreto"
-    return ""
+def receta(tecnica):
+    """Lo que se agrega al pedido del guion."""
+    if not LISTA.get(tecnica, ("", ""))[1]: return ""
+    return "\n\nTÉCNICA DE ESTE GUION (una sola; si choca con una regla de arriba, manda la regla): " + LISTA[tecnica][1]
+
+
+# ---------- primera pista entre los segundos 3 y 5 ----------
+# Se pone al ARMAR, sobre un guion que ya pasó sus revisiones, y sin IA: el primer paso concreto del truco, que iba después de
+# "Guarda este video", pasa a ir antes. Gancho + primera pista + "Guarda este video" + lo demás igual. No se escribe ni se inventa
+# nada. (1-ene-2027: pedirle la frase a la IA gratis daba frases torcidas, copiadas o en otro idioma.) Si el guion no da, sale como estaba.
+RITMO = {"ar": 1.7, "de": 2.2}   # palabras por segundo, medidas con las voces reales; las demás, 2,6
+VAGO = re.compile(r"secreto|pocos (lo )?saben|casi nadie|no te imaginas|la mayor[ií]a|nobody|few (people|players)|secret|most players|kaum jemand|geheimnis|die meisten|سر |معظم", re.I)
+_lim = lambda w: w.strip("¿?¡!.,:;…\"«»()“”„؟،؛-–")
+_frases = lambda t: [f for f in re.split(r"(?<=[.!?…؟])\s+", t.strip()) if f]
+_n = lambda f: len([w for w in f.split() if _lim(w)])
+_plano = lambda x: x[0] if isinstance(x, list) else x
+
+
+def _orden(C):
+    """Nuevo orden de las frases para que la pista caiga a tiempo, o None si el guion no da."""
+    F = _frases(C.get("texto", "")); r = RITMO.get(C.get("idioma"), 2.6)
+    gp, rp = _plano(C.get("palabra_guarda") or "Guarda"), _plano(C.get("palabra_revelacion") or "Mira")
+    ig = next((i for i, f in enumerate(F) if i and _lim(f.split()[0]) == _lim(gp)), None)
+    ir = next((i for i, f in enumerate(F) if rp in [_lim(w) for w in f.split()]), None)
+    if ig != 1 or ir is None or ir < 4: return None   # solo el caso claro: gancho, "Guarda", pasos, respuesta
+    h, p = _n(F[0]), F[2]
+    if h < 3 or h / r > 5: return None                # el gancho se come los 5 segundos
+    if not 4 <= _n(p) <= 15 or (h + _n(p)) / r > 11: return None
+    if re.search(r"[?؟:]", p) or VAGO.search(p): return None
+    W = [_lim(w) for w in p.split()]
+    if not any(re.search(r"\d", w) or len(w) >= 6 or (i and w[:1].isupper()) for i, w in enumerate(W)): return None   # algo con nombre
+    return F, [0, 2, 1] + list(range(3, len(F)))
+
+
+def poner_pista(C):
+    """Copia del guion con la primera pista antes de "Guarda este video", o None."""
+    r = _orden(C)
+    if not r: return None
+    F, orden = r; N = json.loads(json.dumps(C))
+    N.update(texto=" ".join(F[i] for i in orden), texto_sin_pista=C["texto"], primera_pista=F[2], tecnica=PISTA)
+    return _mover(N, F, orden)
+
+
+def _mover(N, F, orden):
+    """Las marcas del video son «la palabra X, la vez n»: si cambia el orden de las frases, se corrige la n."""
+    viejo = [(i, j, _lim(w)) for i, f in enumerate(F) for j, w in enumerate(f.split())]
+    nuevo = [(i, j, _lim(w)) for i in orden for j, w in enumerate(F[i].split())]
+    def nueva(x):
+        w, n = x if isinstance(x, list) else (x, 1)
+        sitios = [(i, j) for i, j, t in viejo if t == w]
+        if not isinstance(w, str) or len(sitios) < n: return x
+        m = [(i, j) for i, j, t in nuevo if t == w].index(sitios[n - 1]) + 1
+        return x if m == n else [w, m]
+    for k, otro in (("palabra_guarda", "Guarda"), ("palabra_revelacion", "Mira"), ("palabra_cierre", "Juega")):
+        if N.get(k) or k != "palabra_cierre": N[k] = nueva(N.get(k) or otro)
+    for L, claves in ((N.get("tarjetas"), ("desde", "hasta")), (N.get("escenas"), ("palabra",)), (N.get("animado"), ("palabra",)), ([N.get("mapa")], ("desde", "hasta")),
+                      (N.get("imagenes"), ("desde", "hasta", "palabra")), (N.get("momentos"), ("desde", "hasta", "palabra"))):
+        for x in L if isinstance(L, list) else []:
+            for k in claves if isinstance(x, dict) else ():
+                if x.get(k) and x[k] != "cierre": x[k] = nueva(x[k])
+    return N
+
+
+def toca_pista(C, pagina, *carpetas):
+    return bool(TOPE_PISTA > 0 and C.get("tipo") == "truco" and pagina in YOUTUBE and not C.get("tecnica") and not C.get("experimento") and _orden(C)
+            and C.get("idioma") in (None, "", "es", "en", "de", "ar") and contar(*carpetas).get(PISTA, 0) < TOPE_PISTA)

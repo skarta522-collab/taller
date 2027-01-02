@@ -239,6 +239,10 @@ def canales(tope=45):
 
 def main():
     if "canales" in sys.argv: return canales()
+    if os.environ.get("EVENTO") == "schedule":   # GitHub atrasa los horarios hasta 8 horas: varios intentos y corre solo el que cae de madrugada
+        h, hace = int(time.strftime("%H", time.gmtime(AHORA - 5 * 3600))), (AHORA - leer("estado.json", {}).get("ultima", 0)) / 3600
+        if not ((h >= 22 or h < 3) and hace > 14) and hace < 44:   # 10 pm a 3 am: usa lo que sobró del cupo del día, antes de renovarse
+            print(f"OJO: no toca a esta hora (hace {hace:.0f} h corrió). Nada gastado."); return
     vistos = leer("vistos.json", {}); C = leer("canales.json", {"canales": [], "nuestros": []}); n, resp, paro = 0, 0, ""
     if "tabla" not in sys.argv:
         if not K: sys.exit("Falta la llave de Gemini.")
@@ -257,7 +261,7 @@ def main():
                 time.sleep(4)
             resp = responder()
         except SinCupo as e: paro = str(e)
-        finally: escribir("vistos.json", vistos)
+        finally: escribir("vistos.json", vistos); escribir("estado.json", {"ultima": int(AHORA), "dia": HOY, "fichas": n, "preguntas": resp, "llamadas": CUENTA[0], "paro": paro})
     desde = time.strftime("%Y-%m-%d", time.gmtime(AHORA - 60 * DIA))
     F = [x for x in (json.load(open(f, encoding="utf-8")) for f in glob.glob(RUTA("fichas", "*.json"))) if x.get("fecha", "") >= desde]
     md, js = tabla(F)

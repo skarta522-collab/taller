@@ -5,7 +5,13 @@ run-name: "Ojo nocturno ${{ inputs.modo || 'noche' }}"
 # Lo que ve queda en la rama privada `ojo` de fabrica-reels; aquí solo salen cuentas. No publica ni cambia ningún video.
 on:
   schedule:
-    - cron: "40 6 * * *"   # 1:40 am Bogotá
+    # varios intentos: GitHub los atrasa hasta 8 horas. El programa corre una sola vez, entre las 10 pm y las 3 am de Bogotá.
+    - cron: "23 20 * * *"
+    - cron: "41 22 * * *"
+    - cron: "19 0 * * *"
+    - cron: "40 2 * * *"
+    - cron: "37 4 * * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       modo: { description: "noche, tabla (solo rehace la tabla) o canales (busca canales nuevos)", required: false, default: noche }
@@ -31,6 +37,7 @@ jobs:
           FABRICA_LLAVE: ${{ secrets.FABRICA_LLAVE }}
           FABRICA_REPO: skarta522-collab/fabrica-reels
           OJO_DIR: f
+          EVENTO: ${{ github.event_name }}
           MODO: ${{ inputs.modo || 'noche' }}
           OJO_PREGUNTAS: ${{ inputs.preguntas || '2' }}
           OJO_BUENOS: ${{ inputs.buenos || '10' }}
