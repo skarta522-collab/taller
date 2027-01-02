@@ -798,7 +798,7 @@ def nuevo_truco(temas, hechos, juego=None, pagina="", idioma="es"):
             r = gemini(ESCRIBIR.replace("JUEGO", g).replace("TRUCO", c.get("truco", "")).replace("TEXTO", w[1]))
             if not r or not r.get("encontrado") or len(r.get("pasos", "")) < 60: print("La wiki no explica cómo hacerlo:", c.get("truco")); continue
             # 20-dic: la wiki de GTA mezcla juegos: un "truco de GTA 6" que habla de GTA V (Franklin, Michael, Trevor) no sirve
-            otro_j = fuentes_m.de_otro_juego(g, json.dumps(r, ensure_ascii=False) + " " + w[0] + " " + w[1])  # 30-dic: lo mismo con el texto entero de la wiki
+            otro_j = (g != "Grand Theft Auto VI" and fuentes_m.de_otro_juego(g, w[0] + " " + w[1])) or fuentes_m.de_otro_juego(g, json.dumps(r, ensure_ascii=False) + " " + w[0] + " " + w[1])  # 30-dic: lo mismo con el texto entero de la wiki
             if otro_j: print("Descartado: la fuente", otro_j, "-", c.get("truco")); continue
             if g == "Grand Theft Auto VI" and re.search(r"\b(GTA ?(V|5|Online)|Grand Theft Auto V\b|Franklin|Michael|Trevor|Los Santos)\b", json.dumps(r, ensure_ascii=False) + w[0]):
                 print("Descartado: la fuente habla de otro GTA, no de GTA 6:", c.get("truco")); continue

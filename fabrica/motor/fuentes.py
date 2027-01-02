@@ -49,6 +49,10 @@ def de_otro_juego(juego, texto):
         m = _OTRO_GTA.search(texto)
         if m: return "habla de otro GTA (" + m.group(0) + ")"
         return "" if _ES_GTA6.search(texto) else "no nombra GTA 6"
+    # 1-ene: un truco de «Doom (2016)» salió como si fuera de DOOM: The Dark Ages (es otra entrega con otro nivel y otros personajes)
+    base = re.split(r":| [0-9ivx]+$", str(juego).strip().lower())[0].strip(); o = re.search(r"\b" + re.escape(base) + r"\s*\(((?:19|20)\d\d)\)", str(texto).lower()) if base else None
+    _l = lambda x: re.sub(r"[^a-z0-9]+", " ", str(x).lower()).strip()
+    if o and _l(juego) not in _l(texto): return "habla de otra entrega (" + o.group(0) + ")"
     t = " " + re.sub(r"[^a-z0-9]+", " ", str(texto).lower()) + " "; g = nombre_juego(juego); s = _SAGA.match(g)
     if not s or f" {g} " in t: return ""
     otros = set(re.findall(r" " + re.escape(s.group(1)) + r" ([0-9]+|[ivx]+) ", t))
