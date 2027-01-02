@@ -13,42 +13,30 @@ jobs:
         with: {repository: skarta522-collab/fabrica-reels, token: "${{ secrets.FABRICA_LLAVE }}", ref: 522/pista-s3, path: f}
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 fijada por seguridad
         with: {repository: skarta522-collab/fabrica-reels, token: "${{ secrets.FABRICA_LLAVE }}", ref: ojo, path: o}
-      - run: pip install -q edge-tts yt-dlp pillow numpy > /dev/null 2>&1; sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1
-      - name: Escribir dos guiones y medir la voz (aquí solo salen segundos)
+      - name: Herramientas
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core tesseract-ocr > /dev/null 2>&1
+          pip install -q edge-tts yt-dlp pillow numpy faster-whisper > /dev/null 2>&1
+          mkdir -p ~/.fonts && curl -sL -o ~/.fonts/Montserrat-ExtraBold.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf && fc-cache -f > /dev/null
+      - name: Armar un video de prueba en una copia (no publica, no toca la cola)
         working-directory: f
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GLM_API_KEY: ${{ secrets.GLM_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
-          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          DESPENSA_TOKEN: ${{ secrets.FABRICA_LLAVE }}
+          PAGINAS_ROTACION: gta6secrets
+          TRADUCIR_SOLO: ninguno
+          TRADUCIR_POR_CORRIDA: "0"
+          RESPALDO_ANIMADO: "no"
+          REELS_POR_DIA: "1"
         run: |
-          rm -rf ../o/pruebas; mkdir -p ../o/pruebas
-          cat > /tmp/prueba.py <<'P'
-          import asyncio, glob, json, os, re, sys, time
-          sys.path[:0] = ["motor", "calidad"]
-          import piloto as P, hacer_reel as H, tecnicas as T
-          n = 0
-          for f in sorted(glob.glob("reels/cola/*.json")):
-              C = json.load(open(f))
-              if n >= 14 or not isinstance(C, dict) or not T.toca_pista(C, C.get("pagina")): continue
-              n += 1; P.pista_temprana(f, C["pagina"]); C = json.load(open(f))
-              if not C.get("primera_pista"): print("GUION", C["pagina"], "sin pista"); continue
-              W = []
-              for _ in range(3):
-                  try: asyncio.run(H.voz(C["texto"], C["voz"], "/tmp/v.mp3", "/tmp/p.json")); W = json.load(open("/tmp/p.json")); break
-                  except Exception as e: print("voz:", type(e).__name__, str(e)[:80]); time.sleep(5)
-              F = T._frases(C["texto"]); k = lambda m: len([w for w in " ".join(F[:m]).split() if T._lim(w)])
-              s = {"pista_s": W[k(1)][1], "guarda_s": W[k(2)][1], "dura_s": W[-1][2]} if len(W) > k(2) else None
-              print("GUION", C["pagina"], C["tecnica"], s)
-              json.dump(dict(C, prueba_segundos=s), open(f"../o/pruebas/pista_{n}.json", "w"), ensure_ascii=False, indent=1)
-          P
-          python3 /tmp/prueba.py > /tmp/r.txt 2>&1 || true
-          grep -aE "^(GUION|FALLA|SIN GUION|PISTA|Pista no sirve|Guion sin|Traceback)" /tmp/r.txt | cut -c1-200; cp /tmp/r.txt ../o/pruebas/registro.txt
-      - name: Guardar en lo privado
-        if: always()
-        working-directory: o
-        run: |
+          mkdir -p /tmp/c && cp reels/cola/en_r_forza* reels/cola/en_m_red_dead* reels/cola/en_truco_halo* reels/cola/en_truco_red* reels/cola/en_truco_grand* reels/cola/en_gta6_gta6_riata* /tmp/c/
+          rm -f reels/cola/*.json && cp /tmp/c/* reels/cola/
+          timeout 1500 python3 motor/piloto.py > /tmp/registro.txt 2>&1 || true
+          grep -aE "^(LISTO|HECHO|PISTA|FALLO|NO SALI)" /tmp/registro.txt | sed -E 's#/home/runner/[^ ]*/##g' | cut -c1-140 || true
+          mkdir -p /tmp/v && cp salida/*.mp4 salida/*.txt /tmp/registro.txt /tmp/v/ 2>/dev/null || true
+          for x in reels/hechos/*.json reels/cola/*.json; do grep -lq '"pista_s3"' "$x" && cp "$x" /tmp/v/; done; ls /tmp/v | wc -l
           git config user.name "taller-fabrica"; git config user.email "taller-fabrica@users.noreply.github.com"
-          git add -A && git commit -qm "[skip ci] Prueba de la pista temprana"; git pull -q --rebase origin ojo; git push -q origin HEAD:ojo && echo Guardado
+          git checkout -qf --orphan prueba-pista && git rm -rqf --cached . > /dev/null && git clean -fdqx > /dev/null
+          cp /tmp/v/* . && git add -A && git commit -qm "Prueba de la pista temprana" && git push -qf origin prueba-pista && echo Guardado
