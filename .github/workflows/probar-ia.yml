@@ -24,7 +24,7 @@ jobs:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
         run: |
-          mkdir -p ../o/pruebas
+          rm -rf ../o/pruebas; mkdir -p ../o/pruebas
           cat > /tmp/prueba.py <<'P'
           import asyncio, glob, json, os, re, sys, time
           sys.path[:0] = ["motor", "calidad"]
@@ -32,7 +32,7 @@ jobs:
           n = 0
           for f in sorted(glob.glob("reels/cola/*.json")):
               C = json.load(open(f))
-              if n >= 8 or not isinstance(C, dict) or not T.toca_pista(C, C.get("pagina")) or len(T._frases(C["texto"])[0].split()) > 13: continue
+              if n >= 10 or not isinstance(C, dict) or not T.toca_pista(C, C.get("pagina")): continue
               n += 1; P.pista_temprana(f, C["pagina"]); C = json.load(open(f))
               if not C.get("primera_pista"): print("GUION", C["pagina"], "sin pista"); continue
               W = []
