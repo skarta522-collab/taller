@@ -26,32 +26,26 @@ jobs:
         run: |
           mkdir -p ../o/pruebas
           cat > /tmp/prueba.py <<'P'
-          import asyncio, json, os, re, sys, time
+          import asyncio, glob, json, os, re, sys, time
           sys.path[:0] = ["motor", "calidad"]
-          import piloto as P, hacer_reel as H
-          P.toca_truco = lambda p: True   # la prueba es de trucos, con temas ya confirmados
-          open("motor/temas_auto.py", "w").write("")
-          P.escenas_del_truco = lambda x, t: [{"palabra": "Mira", "etiqueta": "PRUEBA"}]
-          T0 = json.load(open(P.TEMAS))
-          for i, (pag, k) in enumerate((("secretosgamer", "avistamiento_del_o"), ("gta6es", "cofre_del_tesoro_s"), ("secretosgamer", "craneo_ojo_negro"), ("secretosgamer", "bunker_subterraneo"))):
-              T = [dict(t, clave=f"prueba_{i}", sin_fotos=False) for t in T0 if t["clave"].endswith(k)]
-              json.dump(T, open(P.TEMAS, "w"))
-              try: f = P.guion_desde_tema(pag)
-              except Exception as e: print("FALLA", pag, type(e).__name__); continue
-              if not f: print("SIN GUION", pag); continue
-              C = json.load(open(f)); W = []
-              for n in range(3):
-                  try: asyncio.run(H.voz(C["texto"], C["voz"], f"/tmp/v{i}.mp3", "/tmp/p.json")); W = json.load(open("/tmp/p.json")); break
-                  except Exception as e: W = []; time.sleep(5)
-              F = re.split(r"(?<=[.!?…])\s+", C["texto"].strip()); n = len(re.findall(r"\w+", F[0]))
-              W = W or (json.load(open("/tmp/p.json")) if os.path.exists("/tmp/p.json") else [])
-              g = next((w[1] for w in W if str(w[0]).startswith("Guarda")), None); m = next((w[1] for w in W if str(w[0]) == "Mira"), None)
-              s = {"pista_s": W[n][1] if len(W) > n else None, "guarda_s": g, "mira_s": m, "dura_s": W[-1][2] if W else None}
-              print("GUION", pag, C.get("tipo"), "técnica:", C.get("tecnica"), s)
-              os.makedirs("../o/pruebas", exist_ok=True); json.dump(dict(C, prueba_segundos=s), open(f"../o/pruebas/pista_{i}_{pag}.json", "w"), ensure_ascii=False, indent=1)
+          import piloto as P, hacer_reel as H, tecnicas as T
+          n = 0
+          for f in sorted(glob.glob("reels/cola/*.json")):
+              C = json.load(open(f))
+              if n >= 8 or not isinstance(C, dict) or not T.toca_pista(C, C.get("pagina")) or len(T._frases(C["texto"])[0].split()) > 13: continue
+              n += 1; P.pista_temprana(f, C["pagina"]); C = json.load(open(f))
+              if not C.get("primera_pista"): print("GUION", C["pagina"], "sin pista"); continue
+              W = []
+              for _ in range(3):
+                  try: asyncio.run(H.voz(C["texto"], C["voz"], "/tmp/v.mp3", "/tmp/p.json")); W = json.load(open("/tmp/p.json")); break
+                  except Exception as e: print("voz:", type(e).__name__, str(e)[:80]); time.sleep(5)
+              F = T._frases(C["texto"]); k = lambda m: len([w for w in " ".join(F[:m]).split() if T._lim(w)])
+              s = {"pista_s": W[k(1)][1], "guarda_s": W[k(2)][1], "dura_s": W[-1][2]} if len(W) > k(2) else None
+              print("GUION", C["pagina"], C["tecnica"], s)
+              json.dump(dict(C, prueba_segundos=s), open(f"../o/pruebas/pista_{n}.json", "w"), ensure_ascii=False, indent=1)
           P
           python3 /tmp/prueba.py > /tmp/r.txt 2>&1 || true
-          grep -aE "^(GUION|FALLA|SIN GUION|TÉCNICA|Guion rechazado|Guion sin|Traceback)" /tmp/r.txt | cut -c1-200; cp /tmp/r.txt ../o/pruebas/registro.txt
+          grep -aE "^(GUION|FALLA|SIN GUION|PISTA|Pista no sirve|Guion sin|Traceback)" /tmp/r.txt | cut -c1-200; cp /tmp/r.txt ../o/pruebas/registro.txt
       - name: Guardar en lo privado
         if: always()
         working-directory: o
