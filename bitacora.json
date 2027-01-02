@@ -1,0 +1,1436 @@
+{
+ "hechos": {
+  "fabrica-tarde.yml@2026-12-19T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "50455262378": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-19T06:36:41Z"
+  },
+  "fabrica-tarde.yml@2026-12-19T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-19T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-19T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-19T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-20T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-20T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-20T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-20T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-20T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-21T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-21T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "50790090317": {
+   "flujo": "pagina-shorts.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-21T11:25:11Z"
+  },
+  "fabrica-tarde.yml@2026-12-21T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "50844564619": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-21T16:19:49Z"
+  },
+  "trabado50846361384": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "50846361384": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-21T16:28:48Z"
+  },
+  "50883787514": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-21T19:44:58Z"
+  },
+  "fabrica-tarde.yml@2026-12-21T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-21T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-22T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51018030586": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-22T09:06:24Z"
+  },
+  "fabrica-tarde.yml@2026-12-22T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-22T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51108587829": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-22T16:23:20Z"
+  },
+  "fabrica-tarde.yml@2026-12-22T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-22T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-23T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "trabado51293924329": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51293924329": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T09:07:00Z"
+  },
+  "trabado51300621531": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "fabrica-tarde.yml@2026-12-23T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51300621531": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T09:41:57Z"
+  },
+  "51337612293": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T12:56:22Z"
+  },
+  "fabrica-tarde.yml@2026-12-23T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51380598778": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T16:22:17Z"
+  },
+  "fabrica-tarde.yml@2026-12-23T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51422744843": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T19:46:54Z"
+  },
+  "fabrica-tarde.yml@2026-12-23T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51460852122": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-23T23:11:40Z"
+  },
+  "fabrica-tarde.yml@2026-12-24T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51495588332": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T02:54:24Z"
+  },
+  "trabado51552276786": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51552276786": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T09:08:28Z"
+  },
+  "trabado51558076637": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51558076637": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T09:42:38Z"
+  },
+  "fabrica-tarde.yml@2026-12-24T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51589444197": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T12:55:38Z"
+  },
+  "fabrica-tarde.yml@2026-12-24T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51623379525": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T16:19:20Z"
+  },
+  "51655288471": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T19:44:31Z"
+  },
+  "fabrica-tarde.yml@2026-12-24T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51671617044": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T21:39:07Z"
+  },
+  "51680706000": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T22:45:35Z"
+  },
+  "fabrica-tarde.yml@2026-12-24T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51687878311": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T23:39:58Z"
+  },
+  "51682659271": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T23:00:34Z"
+  },
+  "51684573683": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-24T23:14:38Z"
+  },
+  "51706195813": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T02:02:28Z"
+  },
+  "51698142921": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T00:59:50Z"
+  },
+  "51712768610": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T02:54:01Z"
+  },
+  "51720220841": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T03:53:12Z"
+  },
+  "51712584545": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T02:52:32Z"
+  },
+  "fabrica-tarde.yml@2026-12-25T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51728091986": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T04:56:56Z"
+  },
+  "51744388199": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T07:04:37Z"
+  },
+  "51735366609": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T05:54:57Z"
+  },
+  "51754629573": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T08:22:57Z"
+  },
+  "51753272839": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T08:12:35Z"
+  },
+  "51765759115": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T09:49:58Z"
+  },
+  "trabado51759895353": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51759895353": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T09:04:08Z"
+  },
+  "51772736806": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T10:46:17Z"
+  },
+  "trabado51764470309": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51779521267": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T11:41:57Z"
+  },
+  "51788102337": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T12:53:12Z"
+  },
+  "fabrica-tarde.yml@2026-12-25T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51764470309": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T09:39:36Z"
+  },
+  "51795664541": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T13:55:21Z"
+  },
+  "trabado51787942400": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "trabado"
+  },
+  "51787942400": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T12:51:52Z"
+  },
+  "51802224539": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T14:48:43Z"
+  },
+  "51809195573": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T15:44:51Z"
+  },
+  "fabrica-tarde.yml@2026-12-25T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51811012695": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T15:59:56Z"
+  },
+  "51812756891": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T16:13:42Z"
+  },
+  "51827979319": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T18:17:53Z"
+  },
+  "51823411478": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T17:40:23Z"
+  },
+  "51831756227": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T18:48:50Z"
+  },
+  "51838365940": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T19:44:06Z"
+  },
+  "fabrica-tarde.yml@2026-12-25T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51845097386": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T20:41:17Z"
+  },
+  "51851950709": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T21:40:02Z"
+  },
+  "51859028464": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T22:41:46Z"
+  },
+  "fabrica-tarde.yml@2026-12-25T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51861723996": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T23:05:44Z"
+  },
+  "51865328017": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-25T23:37:37Z"
+  },
+  "51880696612": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T01:57:44Z"
+  },
+  "51877613531": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T01:28:47Z"
+  },
+  "51886227125": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T02:48:54Z"
+  },
+  "fabrica-tarde.yml@2026-12-26T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51886412429": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T02:50:39Z"
+  },
+  "51892332853": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T03:46:03Z"
+  },
+  "51898765923": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T04:47:31Z"
+  },
+  "51904481694": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T05:42:29Z"
+  },
+  "51919679040": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T08:08:02Z"
+  },
+  "51918407819": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T07:55:55Z"
+  },
+  "51923636416": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T08:45:17Z"
+  },
+  "51931328072": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T09:57:18Z"
+  },
+  "51929389846": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T09:38:57Z"
+  },
+  "trabado51924931211": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51924931211": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T08:57:48Z"
+  },
+  "51935574661": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T10:36:08Z"
+  },
+  "trabado51928196136": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "51941918358": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T11:35:06Z"
+  },
+  "51928196136": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T09:27:49Z"
+  },
+  "51949919807": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T12:48:04Z"
+  },
+  "fabrica-tarde.yml@2026-12-26T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51956281249": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T13:45:00Z"
+  },
+  "51962158352": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T14:36:20Z"
+  },
+  "51972299140": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T16:03:00Z"
+  },
+  "51969147509": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T15:36:09Z"
+  },
+  "fabrica-tarde.yml@2026-12-26T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "51991613025": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T18:42:28Z"
+  },
+  "51987803957": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T18:11:18Z"
+  },
+  "51983282447": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T17:33:48Z"
+  },
+  "fabrica-tarde.yml@2026-12-26T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "52021737006": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T23:00:12Z"
+  },
+  "51998190936": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T19:37:10Z"
+  },
+  "52020027366": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T22:44:43Z"
+  },
+  "52007837940": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-26T20:59:34Z"
+  },
+  "fabrica-tarde.yml@2026-12-26T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "52044475803": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T02:28:33Z"
+  },
+  "52092187353": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T10:04:20Z"
+  },
+  "fabrica-tarde.yml@2026-12-27T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "52141080309": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T16:55:52Z"
+  },
+  "52130278335": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T15:28:43Z"
+  },
+  "fabrica-tarde.yml@2026-12-27T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "52183735548": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T22:49:55Z"
+  },
+  "52173636648": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-27T21:23:57Z"
+  },
+  "fabrica-tarde.yml@2026-12-27T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "trabado52186560492": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "trabado"
+  },
+  "fabrica-tarde.yml@2026-12-28T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "trabado52366061673": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "trabado"
+  },
+  "fabrica-tarde.yml@2026-12-29T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "52565486850": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-29T16:36:53Z"
+  },
+  "fabrica-tarde.yml@2026-12-29T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-29T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-30T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "52795395481": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-30T16:48:24Z"
+  },
+  "52804396310": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-30T17:38:35Z"
+  },
+  "52804392920": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-30T17:38:33Z"
+  },
+  "52789538954": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-30T16:15:58Z"
+  },
+  "fabrica-tarde.yml@2026-12-30T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-31T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2026-12-31T12:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "fabrica-tarde.yml@2026-12-31T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "52999856333": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-31T16:29:51Z"
+  },
+  "53011844830": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-31T17:51:52Z"
+  },
+  "53012016408": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-31T17:53:04Z"
+  },
+  "fabrica-tarde.yml@2026-12-31T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "53061102430": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T00:18:18Z"
+  },
+  "53041352280": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2026-12-31T21:29:55Z"
+  },
+  "fabrica-tarde.yml@2026-12-31T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "53065469301": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T00:55:28Z"
+  },
+  "fabrica-tarde.yml@2027-01-01T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2027-01-01T15:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "53168334335": {
+   "flujo": "fabrica-diaria.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T16:47:37Z"
+  },
+  "53179396854": {
+   "flujo": "despensa-clips.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T18:18:19Z"
+  },
+  "trabado53179196729": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "trabado"
+  },
+  "53189862090": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T19:44:30Z"
+  },
+  "53179196729": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "desconocida",
+   "cuando": "2027-01-01T18:16:46Z"
+  },
+  "fabrica-tarde.yml@2027-01-01T19:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  },
+  "fabrica-tarde.yml@2027-01-01T22:37": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "horario_saltado"
+  },
+  "fabrica-tarde.yml@2027-01-02T02:07": {
+   "flujo": "fabrica-tarde.yml",
+   "receta": "ok"
+  }
+ },
+ "nuevos": [
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 50883787514,
+   "cuando": "2026-12-21T19:44:58Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51018030586,
+   "cuando": "2026-12-22T09:06:24Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51108587829,
+   "cuando": "2026-12-22T16:23:20Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51293924329,
+   "cuando": "2026-12-23T09:07:00Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51300621531,
+   "cuando": "2026-12-23T09:41:57Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51337612293,
+   "cuando": "2026-12-23T12:56:22Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51380598778,
+   "cuando": "2026-12-23T16:22:17Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51422744843,
+   "cuando": "2026-12-23T19:46:54Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51460852122,
+   "cuando": "2026-12-23T23:11:40Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51495588332,
+   "cuando": "2026-12-24T02:54:24Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51552276786,
+   "cuando": "2026-12-24T09:08:28Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51558076637,
+   "cuando": "2026-12-24T09:42:38Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51589444197,
+   "cuando": "2026-12-24T12:55:38Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51623379525,
+   "cuando": "2026-12-24T16:19:20Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51655288471,
+   "cuando": "2026-12-24T19:44:31Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51671617044,
+   "cuando": "2026-12-24T21:39:07Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51680706000,
+   "cuando": "2026-12-24T22:45:35Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51687878311,
+   "cuando": "2026-12-24T23:39:58Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51682659271,
+   "cuando": "2026-12-24T23:00:34Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51684573683,
+   "cuando": "2026-12-24T23:14:38Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51706195813,
+   "cuando": "2026-12-25T02:02:28Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51698142921,
+   "cuando": "2026-12-25T00:59:50Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51712768610,
+   "cuando": "2026-12-25T02:54:01Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51720220841,
+   "cuando": "2026-12-25T03:53:12Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51712584545,
+   "cuando": "2026-12-25T02:52:32Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51728091986,
+   "cuando": "2026-12-25T04:56:56Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51744388199,
+   "cuando": "2026-12-25T07:04:37Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51735366609,
+   "cuando": "2026-12-25T05:54:57Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51754629573,
+   "cuando": "2026-12-25T08:22:57Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51753272839,
+   "cuando": "2026-12-25T08:12:35Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51765759115,
+   "cuando": "2026-12-25T09:49:58Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51759895353,
+   "cuando": "2026-12-25T09:04:08Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51772736806,
+   "cuando": "2026-12-25T10:46:17Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51779521267,
+   "cuando": "2026-12-25T11:41:57Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51788102337,
+   "cuando": "2026-12-25T12:53:12Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51764470309,
+   "cuando": "2026-12-25T09:39:36Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51795664541,
+   "cuando": "2026-12-25T13:55:21Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51787942400,
+   "cuando": "2026-12-25T12:51:52Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51802224539,
+   "cuando": "2026-12-25T14:48:43Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51809195573,
+   "cuando": "2026-12-25T15:44:51Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51811012695,
+   "cuando": "2026-12-25T15:59:56Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51812756891,
+   "cuando": "2026-12-25T16:13:42Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51827979319,
+   "cuando": "2026-12-25T18:17:53Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51823411478,
+   "cuando": "2026-12-25T17:40:23Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51831756227,
+   "cuando": "2026-12-25T18:48:50Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51838365940,
+   "cuando": "2026-12-25T19:44:06Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51845097386,
+   "cuando": "2026-12-25T20:41:17Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51851950709,
+   "cuando": "2026-12-25T21:40:02Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51859028464,
+   "cuando": "2026-12-25T22:41:46Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51861723996,
+   "cuando": "2026-12-25T23:05:44Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51865328017,
+   "cuando": "2026-12-25T23:37:37Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51880696612,
+   "cuando": "2026-12-26T01:57:44Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51877613531,
+   "cuando": "2026-12-26T01:28:47Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51886227125,
+   "cuando": "2026-12-26T02:48:54Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51886412429,
+   "cuando": "2026-12-26T02:50:39Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51892332853,
+   "cuando": "2026-12-26T03:46:03Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51898765923,
+   "cuando": "2026-12-26T04:47:31Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51904481694,
+   "cuando": "2026-12-26T05:42:29Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51919679040,
+   "cuando": "2026-12-26T08:08:02Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51918407819,
+   "cuando": "2026-12-26T07:55:55Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51923636416,
+   "cuando": "2026-12-26T08:45:17Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51931328072,
+   "cuando": "2026-12-26T09:57:18Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51929389846,
+   "cuando": "2026-12-26T09:38:57Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51924931211,
+   "cuando": "2026-12-26T08:57:48Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51935574661,
+   "cuando": "2026-12-26T10:36:08Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51941918358,
+   "cuando": "2026-12-26T11:35:06Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 51928196136,
+   "cuando": "2026-12-26T09:27:49Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51949919807,
+   "cuando": "2026-12-26T12:48:04Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51956281249,
+   "cuando": "2026-12-26T13:45:00Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51962158352,
+   "cuando": "2026-12-26T14:36:20Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51972299140,
+   "cuando": "2026-12-26T16:03:00Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51969147509,
+   "cuando": "2026-12-26T15:36:09Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51991613025,
+   "cuando": "2026-12-26T18:42:28Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51987803957,
+   "cuando": "2026-12-26T18:11:18Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 51983282447,
+   "cuando": "2026-12-26T17:33:48Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 52021737006,
+   "cuando": "2026-12-26T23:00:12Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 51998190936,
+   "cuando": "2026-12-26T19:37:10Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52020027366,
+   "cuando": "2026-12-26T22:44:43Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52007837940,
+   "cuando": "2026-12-26T20:59:34Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52044475803,
+   "cuando": "2026-12-27T02:28:33Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52092187353,
+   "cuando": "2026-12-27T10:04:20Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52141080309,
+   "cuando": "2026-12-27T16:55:52Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52130278335,
+   "cuando": "2026-12-27T15:28:43Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 52183735548,
+   "cuando": "2026-12-27T22:49:55Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52173636648,
+   "cuando": "2026-12-27T21:23:57Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 52565486850,
+   "cuando": "2026-12-29T16:36:53Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 52795395481,
+   "cuando": "2026-12-30T16:48:24Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52804396310,
+   "cuando": "2026-12-30T17:38:35Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 52804392920,
+   "cuando": "2026-12-30T17:38:33Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 52789538954,
+   "cuando": "2026-12-30T16:15:58Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 52999856333,
+   "cuando": "2026-12-31T16:29:51Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53011844830,
+   "cuando": "2026-12-31T17:51:52Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 53012016408,
+   "cuando": "2026-12-31T17:53:04Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53061102430,
+   "cuando": "2027-01-01T00:18:18Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53041352280,
+   "cuando": "2026-12-31T21:29:55Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53065469301,
+   "cuando": "2027-01-01T00:55:28Z"
+  },
+  {
+   "flujo": "fabrica-diaria.yml",
+   "run": 53168334335,
+   "cuando": "2027-01-01T16:47:37Z"
+  },
+  {
+   "flujo": "despensa-clips.yml",
+   "run": 53179396854,
+   "cuando": "2027-01-01T18:18:19Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53189862090,
+   "cuando": "2027-01-01T19:44:30Z"
+  },
+  {
+   "flujo": "fabrica-tarde.yml",
+   "run": 53179196729,
+   "cuando": "2027-01-01T18:16:46Z"
+  }
+ ],
+ "avisos": {
+  "permiso_publicar-facebook.yml": 1797660387.9588373,
+  "permiso_tiktok-buffer.yml": 1797660387.9588373,
+  "permiso_clips-xbox.yml": 1797660387.9588373,
+  "permiso_medidor.yml": 1797660387.9588373,
+  "nuevo50455262378": 1797664650.435648,
+  "nuevo50790090317": 1797869292.2095795,
+  "nuevo50844564619": 1797875983.4426692,
+  "nuevo50846361384": 1797886907.8659103,
+  "nuevo50883787514": 1797886907.8659103,
+  "repo950": 1798875727.13412,
+  "nuevo51018030586": 1797946069.1590161,
+  "nuevo51108587829": 1797962421.1098952,
+  "nuevo51293924329": 1798027203.7482853,
+  "nuevo51300621531": 1798038747.6653445,
+  "nuevo51337612293": 1798042158.8512669,
+  "nuevo51380598778": 1798053536.1436093,
+  "nuevo51422744843": 1798063102.1584108,
+  "nuevo51460852122": 1798075831.1457477,
+  "nuevo51495588332": 1798092607.4633029,
+  "nuevo51552276786": 1798113721.567729,
+  "nuevo51558076637": 1798118853.862802,
+  "nuevo51589444197": 1798125058.9200923,
+  "nuevo51623379525": 1798139583.3853762,
+  "nuevo51655288471": 1798145983.0101695,
+  "nuevo51671617044": 1798153226.9227889,
+  "nuevo51680706000": 1798156477.2776585,
+  "nuevo51687878311": 1798162239.1114893,
+  "nuevo51682659271": 1798162239.1114893,
+  "nuevo51684573683": 1798168268.7456093,
+  "nuevo51706195813": 1798168268.7456093,
+  "nuevo51698142921": 1798168268.7456093,
+  "nuevo51712768610": 1798172273.3277571,
+  "nuevo51720220841": 1798172273.3277571,
+  "nuevo51712584545": 1798172273.3277571,
+  "nuevo51728091986": 1798179179.5299864,
+  "nuevo51744388199": 1798184190.642316,
+  "nuevo51735366609": 1798184190.642316,
+  "nuevo51754629573": 1798190459.0509667,
+  "nuevo51753272839": 1798190459.0509667,
+  "nuevo51765759115": 1798196610.570122,
+  "nuevo51759895353": 1798199874.671967,
+  "nuevo51772736806": 1798199874.671967,
+  "nuevo51779521267": 1798204725.3600426,
+  "nuevo51788102337": 1798207842.245714,
+  "nuevo51764470309": 1798210917.7464266,
+  "nuevo51795664541": 1798210917.7464266,
+  "nuevo51787942400": 1798214385.8782957,
+  "nuevo51802224539": 1798214385.8782957,
+  "nuevo51809195573": 1798218014.1583455,
+  "nuevo51811012695": 1798221315.6203043,
+  "nuevo51812756891": 1798225786.4432697,
+  "nuevo51827979319": 1798225786.4432697,
+  "nuevo51823411478": 1798225786.4432697,
+  "nuevo51831756227": 1798228617.6017141,
+  "nuevo51838365940": 1798232267.6536129,
+  "nuevo51845097386": 1798235712.2312381,
+  "nuevo51851950709": 1798239325.1590738,
+  "nuevo51859028464": 1798242777.8228517,
+  "nuevo51861723996": 1798248516.2335148,
+  "nuevo51865328017": 1798248516.2335148,
+  "nuevo51880696612": 1798254362.3869147,
+  "nuevo51877613531": 1798254362.3869147,
+  "nuevo51886227125": 1798258058.8222826,
+  "nuevo51886412429": 1798261569.41806,
+  "nuevo51892332853": 1798261569.41806,
+  "nuevo51898765923": 1798264756.0339222,
+  "nuevo51904481694": 1798269994.7693515,
+  "nuevo51919679040": 1798275630.32755,
+  "nuevo51918407819": 1798275630.32755,
+  "nuevo51923636416": 1798279031.0387611,
+  "nuevo51931328072": 1798282453.4946022,
+  "nuevo51929389846": 1798282453.4946022,
+  "nuevo51924931211": 1798286030.018825,
+  "nuevo51935574661": 1798286030.018825,
+  "nuevo51941918358": 1798290870.2911766,
+  "nuevo51928196136": 1798293497.413364,
+  "nuevo51949919807": 1798293497.413364,
+  "nuevo51956281249": 1798296927.1961863,
+  "nuevo51962158352": 1798300460.387564,
+  "nuevo51972299140": 1798304204.8849237,
+  "nuevo51969147509": 1798304204.8849237,
+  "nuevo51991613025": 1798318760.9699986,
+  "nuevo51987803957": 1798318760.9699986,
+  "nuevo51983282447": 1798318760.9699986,
+  "nuevo52021737006": 1798333019.9874637,
+  "nuevo51998190936": 1798333019.9874637,
+  "nuevo52020027366": 1798333019.9874637,
+  "nuevo52007837940": 1798333019.9874637,
+  "nuevo52044475803": 1798356351.9069583,
+  "nuevo52092187353": 1798385315.6133819,
+  "nuevo52141080309": 1798404527.9904187,
+  "nuevo52130278335": 1798404527.9904187,
+  "nuevo52183735548": 1798421033.7087905,
+  "nuevo52173636648": 1798421033.7087905,
+  "nuevo52565486850": 1798577590.9789636,
+  "nuevo52795395481": 1798653002.2307236,
+  "nuevo52804396310": 1798653002.2307236,
+  "nuevo52804392920": 1798653002.2307236,
+  "nuevo52789538954": 1798664074.4735126,
+  "plan_canal_seco": 1798712565.4336352,
+  "nuevo52999856333": 1798749976.4572341,
+  "nuevo53011844830": 1798749976.4572341,
+  "nuevo53012016408": 1798749976.4572341,
+  "nuevo53061102430": 1798767498.1842782,
+  "nuevo53041352280": 1798767498.1842782,
+  "nuevo53065469301": 1798778138.7314088,
+  "nuevo53168334335": 1798832741.1951065,
+  "nuevo53179396854": 1798832741.1951065,
+  "nuevo53189862090": 1798840888.0167775,
+  "nuevo53179196729": 1798840888.0167775
+ },
+ "reserva": 59,
+ "despensa": {
+  "gta6": 290,
+  "varios": 2144,
+  "relleno": 84
+ },
+ "despensa_extra_gta6": 1798385315.6133819,
+ "despensa_extra_varios": 1797903100.754239,
+ "despensa_extra_relleno": 1797869292.2095795,
+ "repo_mb": 3449
+}
